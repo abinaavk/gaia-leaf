@@ -1,0 +1,69 @@
+"""Single-user authentication and the local password-reset command."""
+import getpass
+import secrets
+import time
+from flask import Blueprint, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
+from core import Invalid, get_db, payload, text
+
+bp=Blueprint('auth',__name__)
+
+def set_password(app,password):
+    if len(password)<12 or len(password)>1024:
+        raise Invalid('Password must be between 12 and 1,024 characters.')
+    with app.app_context():
+        db=get_db()
+        with db:
+            db.execute('INSERT OR REPLACE INTO credentials VALUES(1,?,?)',(generate_password_hash(password,method='scrypt'),secrets.token_hex(24)))
+            db.execute('DELETE FROM login_attempts')
+
+def prompt_password(app):
+    while True:
+        first=getpass.getpass('Choose a password (at least 12 characters): ')
+        second=getpass.getpass('Repeat password: ')
+        if first!=second:
+            print('Passwords do not match. Try again.')
+        elif len(first)<12 or len(first)>1024:
+            print('Use 12–1,024 characters.')
+        else:
+            set_password(app,first)
+            print('Password saved. Previous sessions have been signed out.')
+            return
+
+@bp.post('/api/login')
+def login():
+    password=text(payload().get('password',''),1024,'Password')
+    db=get_db()
+    ip=request.remote_addr or 'unknown'
+    moment=time.time()
+    with db:
+        db.execute('DELETE FROM login_attempts WHERE at<?',(moment-900,))
+        count=db.execute('SELECT count(*) FROM login_attempts WHERE ip=?',(ip,)).fetchone()[0]
+        if count>=5:
+            raise Invalid('Too many sign-in attempts. Try again in 15 minutes.',429)
+        # Count successful attempts too: no unlimited guesses during concurrent requests.
+        db.execute('INSERT INTO login_attempts VALUES(?,?)',(ip,moment))
+    credential=db.execute('SELECT * FROM credentials WHERE id=1').fetchone()
+    if credential is None or not check_password_hash(credential['password_hash'],password):
+        raise Invalid('Incorrect password.',401)
+    session.clear()
+    session['version']=credential['session_version']
+    session.permanent=True
+    return jsonify(ok=True)
+
+@bp.post('/api/logout')
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+@bp.get('/api/me')
+def me():
+    return jsonify(authenticated=True)
+
+if __name__=='__main__':
+    import argparse
+    from app import create_app
+    parser=argparse.ArgumentParser(description='Reset Gaia Leaf password and invalidate sessions.')
+    parser.add_argument('command',choices=['set-password'])
+    parser.parse_args()
+    prompt_password(create_app(start_maintenance=False))

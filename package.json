@@ -1,0 +1,6 @@
+{
+  "name": "gaia-leaf", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": {"dev":"vite --host 127.0.0.1", "build":"vite build", "test":"vitest run", "test:e2e":"playwright test", "screenshots":"node tests/screenshots.mjs"},
+  "dependencies": {"react":"^19.2.0", "react-dom":"^19.2.0"},
+  "devDependencies": {"vite":"^7.2.0", "vitest":"^4.0.0", "@playwright/test":"^1.57.0", "@axe-core/playwright":"^4.11.0", "lighthouse":"^13.0.0"}
+}
