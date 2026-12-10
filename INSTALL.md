@@ -77,3 +77,12 @@ npm run screenshots
 | Every login attempt counts against the proxy's IP | You are behind a proxy without `GLEAF_TRUST_PROXY=1`. |
 | Old UI after update | Hard-reload once; the service worker refreshes the shell. |
 | Image upload fails | Max 15 MB each, PNG/JPEG/WebP/GIF only, 10 per note; Nginx needs `client_max_body_size 20m`. |
+
+
+## Running under gunicorn (hosting panels)
+
+`app.py` exposes a WSGI `app`, so panels that start `gunicorn app:app` work. Use a single worker with threads, because write serialization and the maintenance job are per-process:
+
+    gunicorn app:app -b 127.0.0.1:8003 -w 1 --threads 12
+
+The data directory (`GLEAF_DATA`) must be writable. Set the password first with `python auth.py set-password`.

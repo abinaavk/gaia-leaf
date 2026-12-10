@@ -128,6 +128,17 @@ def create_app(config=None, start_maintenance=True):
         app.extensions['maintenance_stop']=stop
     return app
 
+_wsgi_app=None
+
+def __getattr__(name):
+    # Lazy WSGI entry point so `gunicorn app:app` works without creating the app on plain import (tests, CLI).
+    global _wsgi_app
+    if name=='app':
+        if _wsgi_app is None:
+            _wsgi_app=create_app()
+        return _wsgi_app
+    raise AttributeError(name)
+
 def ensure_port(host,port):
     try:
         with socket.socket(socket.AF_INET6 if ':' in host else socket.AF_INET,socket.SOCK_STREAM) as sock:
