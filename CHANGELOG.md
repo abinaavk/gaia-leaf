@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.1 — 2026-12-10
+
+Fixes for hosting panels that run `gunicorn app:app`.
+
+- `GLEAF_PASSWORD` sets the password on start, so panels without a terminal can sign in. Sign-in explains how to set one when none exists.
+- `python3 auth.py set-password` and `python3 app.py` re-run themselves with the project's `venv/` or `.venv/` when the system Python has no Flask.
+- Several gunicorn workers can start at once: migrations and session key creation are safe to race.
+- An unwritable data folder stops gunicorn with one clear message instead of restarting workers in a loop.
+
 ## v1.0.0 — 2026-12-10
 
 First release.

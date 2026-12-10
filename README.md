@@ -38,6 +38,7 @@ Open <http://127.0.0.1:8003>. More in [INSTALL.md](INSTALL.md) (systemd, Cloudfl
 | `GLEAF_DATA` | `./data` | database, images, session key |
 | `GLEAF_SECURE_COOKIE` | off | `1` when served over HTTPS |
 | `GLEAF_TRUST_PROXY` | off | `1` behind Cloudflare Tunnel / Nginx |
+| `GLEAF_PASSWORD` | unset | optional: sets the password on start, for hosting panels without a terminal |
 
 ## Keyboard shortcuts
 `c` new note · `l` new list · `/` or `Ctrl/Cmd+K` search · `Esc` close & save · `Ctrl+Enter` save & close · `g` `a` archive · `g` `n` notes · `j` / `k` move between cards · `e` archive · `#` trash · `p` pin · `Ctrl+Z` / `Ctrl+Shift+Z` undo / redo in a note · `?` help

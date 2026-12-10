@@ -3,6 +3,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -10,10 +11,16 @@ import sqlite3
 import threading
 from datetime import timedelta
 from pathlib import Path
-from flask import Flask, jsonify, request, send_from_directory, session
+try:
+    from flask import Flask, jsonify, request, send_from_directory, session
+except ModuleNotFoundError:
+    if __name__!='__main__':
+        raise
+    from bootstrap import use_project_venv
+    use_project_venv()
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
-from core import VERSION, WRITE_LOCK, Invalid, close_db, get_db, migrate, purge
+from core import VERSION, WRITE_LOCK, Invalid, StartupError, close_db, get_db, migrate, purge
 
 BASE=Path(__file__).resolve().parent
 
@@ -27,18 +34,31 @@ def create_app(config=None, start_maintenance=True):
         app.config.update(config)
     data=Path(app.config['DATA_PATH'])
     app.config['DB_PATH']=str(data/'leaf.db')
-    data.mkdir(parents=True,exist_ok=True,mode=0o700)
-    (data/'images').mkdir(exist_ok=True,mode=0o700)
     key=data/'session.key'
     try:
-        fd=os.open(key,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
-    except FileExistsError:
-        pass
-    else:
-        with os.fdopen(fd,'w') as handle:
-            handle.write(secrets.token_hex(32))
-    app.config['SECRET_KEY']=key.read_text()
-    migrate(app.config['DB_PATH'])
+        data.mkdir(parents=True,exist_ok=True,mode=0o700)
+        (data/'images').mkdir(exist_ok=True,mode=0o700)
+        if not key.exists():
+            # Write then link: concurrent workers never read a half-written key.
+            temp=data/f'.session.key.{os.getpid()}'
+            fd=os.open(temp,os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
+            with os.fdopen(fd,'w') as handle:
+                handle.write(secrets.token_hex(32))
+            try:
+                os.link(temp,key)
+            except FileExistsError:
+                pass
+            finally:
+                temp.unlink()
+        app.config['SECRET_KEY']=key.read_text()
+        migrate(app.config['DB_PATH'])
+    except (OSError,sqlite3.OperationalError) as exc:
+        if isinstance(exc,sqlite3.OperationalError) and not re.search('readonly|unable to open|disk I/O',str(exc)):
+            raise
+        raise StartupError(f'Gaia Leaf cannot use its data folder {data}: {exc}. Set GLEAF_DATA to a writable folder.') from exc
+    if os.getenv('GLEAF_PASSWORD'):
+        from auth import password_from_env
+        password_from_env(app,os.environ['GLEAF_PASSWORD'])
     app.teardown_appcontext(close_db)
     if os.getenv('GLEAF_TRUST_PROXY')=='1':
         # Exactly one trusted ingress; bind to loopback and strip client forwarding headers there.
@@ -135,7 +155,11 @@ def __getattr__(name):
     global _wsgi_app
     if name=='app':
         if _wsgi_app is None:
-            _wsgi_app=create_app()
+            try:
+                _wsgi_app=create_app()
+            except AttributeError as exc:
+                # Otherwise gunicorn would hide the real cause behind "Failed to find attribute 'app'".
+                raise StartupError(f'Gaia Leaf failed to start: {exc!r}') from exc
         return _wsgi_app
     raise AttributeError(name)
 
@@ -166,15 +190,22 @@ def main():
     if args.command=='backup':
         if not args.path:
             parser.error('backup requires a destination path')
-        backup(create_app(start_maintenance=False),args.path)
+        try:
+            app=create_app(start_maintenance=False)
+        except StartupError as exc:
+            raise SystemExit(str(exc)) from None
+        backup(app,args.path)
         return
     host=os.getenv('GLEAF_HOST','127.0.0.1')
     port=int(os.getenv('GLEAF_PORT','8003'))
     ensure_port(host,port)
-    app=create_app()
+    try:
+        app=create_app()
+    except StartupError as exc:
+        raise SystemExit(str(exc)) from None
     with app.app_context():
         if not get_db().execute('SELECT 1 FROM credentials').fetchone():
-            raise SystemExit('No password configured. Run python auth.py set-password or python3 install.py first.')
+            raise SystemExit('No password configured. Set GLEAF_PASSWORD, or run python3 auth.py set-password or python3 install.py first.')
     from waitress import serve
     print(f'Gaia Leaf listening on http://{host}:{port}',flush=True)
     serve(app,host=host,port=port,threads=12,max_request_body_size=16*1024*1024)

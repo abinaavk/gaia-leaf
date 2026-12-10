@@ -1,4 +1,8 @@
 """SQLite storage, numbered migrations and validation. No network dependencies."""
+try:
+    import fcntl
+except ImportError:  # Windows: single-process Waitress only
+    fcntl = None
 import json
 import math
 import os
@@ -10,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from flask import current_app, g
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 COLORS = ('default','red','orange','yellow','green','teal','blue','darkblue','purple','pink','brown','grey')
 WRITE_LOCK = threading.RLock()
 
@@ -25,6 +29,9 @@ class Invalid(ValueError):
         self.status = status
         super().__init__(message)
 
+class StartupError(RuntimeError):
+    """Bad server setup. Not SystemExit: gunicorn halts on a worker boot error but restarts workers that exit."""
+
 def connect(path):
     db = sqlite3.connect(path, timeout=30)
     db.row_factory = sqlite3.Row
@@ -34,6 +41,13 @@ def connect(path):
     return db
 
 def migrate(path):
+    # gunicorn starts several workers at once; one migrates while the others wait, then they see it applied.
+    with open(f'{path}.migrate-lock', 'a') as lock:
+        if fcntl:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        _migrate(path)
+
+def _migrate(path):
     db = connect(path)
     db.execute('CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL)')
     for file in sorted((Path(__file__).parent / 'migrations').glob('[0-9]*.sql')):
