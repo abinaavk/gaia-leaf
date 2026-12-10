@@ -1,0 +1,3 @@
+# Nightly backup at 03:15, then sync to Backblaze B2 with rclone (configure a remote called "b2" first).
+# Each backup is a consistent SQLite copy (SQLite backup API) plus the images folder.
+15 3 * * * cd /opt/gaia-leaf && GLEAF_DATA=/var/lib/gaia-leaf .venv/bin/python app.py backup /var/backups/gaia-leaf/$(date +\%F) && rclone sync /var/backups/gaia-leaf b2:YOUR-BUCKET/gaia-leaf --fast-list && find /var/backups/gaia-leaf -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +

@@ -1,0 +1,10 @@
+# Cloudflare Tunnel: expose Gaia Leaf over HTTPS without opening any inbound port.
+# Create the tunnel and DNS route first:
+#   cloudflared tunnel create gaia-leaf
+#   cloudflared tunnel route dns gaia-leaf leaf.gaiasentinel.online
+tunnel: YOUR_TUNNEL_ID
+credentials-file: /etc/cloudflared/YOUR_TUNNEL_ID.json
+ingress:
+  - hostname: leaf.gaiasentinel.online
+    service: http://127.0.0.1:8003
+  - service: http_status:404

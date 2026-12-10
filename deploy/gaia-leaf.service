@@ -1,0 +1,25 @@
+[Unit]
+Description=Gaia Leaf private notes
+After=network.target
+
+[Service]
+Type=simple
+User=CHANGE_ME_USER
+WorkingDirectory=/opt/gaia-leaf
+Environment=GLEAF_DATA=/var/lib/gaia-leaf
+Environment=GLEAF_HOST=127.0.0.1
+Environment=GLEAF_PORT=8003
+Environment=GLEAF_SECURE_COOKIE=1
+Environment=GLEAF_TRUST_PROXY=1
+ExecStart=/opt/gaia-leaf/.venv/bin/python app.py
+Restart=always
+RestartSec=3
+# Hardening: only the data directory is writable.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gaia-leaf
+
+[Install]
+WantedBy=multi-user.target
