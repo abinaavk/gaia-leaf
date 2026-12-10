@@ -23,7 +23,11 @@ def ensure_venv():
         raise SystemExit('Gaia Leaf needs Python 3.11 or newer.')
     if not venv_python().exists():
         print('Creating virtual environment in .venv ...')
-        venv.EnvBuilder(with_pip=True).create(VENV)
+        try:
+            venv.EnvBuilder(with_pip=True, clear=True).create(VENV)
+        except (subprocess.CalledProcessError, OSError) as exc:
+            raise SystemExit(f'Could not create a virtual environment ({exc}). '
+                             'On Debian/Ubuntu run: sudo apt install python3-venv  (then re-run install.py).')
     lock = ROOT / 'requirements.lock.txt'
     reqs = lock if lock.exists() else ROOT / 'requirements.txt'
     print(f'Installing dependencies from {reqs.name} ...')
