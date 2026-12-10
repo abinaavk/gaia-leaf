@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from app import backup, create_app, ensure_port
+from core import StartupError
 from auth import set_password
 from core import get_db, migrate, purge, reorder
 
@@ -24,7 +25,7 @@ def test_auth_headers_rate_limit(guest):
         assert guest.post('/api/login',json={'password':'bad'},headers=HEAD).status_code==401
     assert guest.post('/api/login',json={'password':'test-only-password-123'},headers=HEAD).status_code==429
     response=guest.get('/api/health')
-    assert response.json=={'ok':True,'version':'1.0.0'}
+    assert response.json=={'ok':True,'version':'1.0.1'}
     assert "frame-ancestors 'none'" in response.headers['Content-Security-Policy']
     assert 'Access-Control-Allow-Origin' not in response.headers
     assert response.headers['X-Content-Type-Options']=='nosniff'
@@ -209,3 +210,25 @@ def test_port_conflict():
         occupied.bind(('127.0.0.1',0))
         with pytest.raises(SystemExit,match='unavailable'):
             ensure_port('127.0.0.1',occupied.getsockname()[1])
+
+def test_login_without_password_explains_setup(tmp_path):
+    fresh=create_app({'TESTING':True,'DATA_PATH':str(tmp_path/'empty')},start_maintenance=False).test_client()
+    response=fresh.post('/api/login',json={'password':'anything-at-all'},headers=HEAD)
+    assert response.status_code==503 and 'GLEAF_PASSWORD' in response.get_json()['message']
+
+def test_password_from_env(tmp_path,monkeypatch):
+    config={'TESTING':True,'DATA_PATH':str(tmp_path/'env')}
+    monkeypatch.setenv('GLEAF_PASSWORD','panel-password-123')
+    guest=create_app(config,start_maintenance=False).test_client()
+    assert guest.post('/api/login',json={'password':'panel-password-123'},headers=HEAD).status_code==200
+    assert guest.get('/api/notes').status_code==200
+    # Restart with the same value keeps sessions; a new value replaces the password.
+    create_app(config,start_maintenance=False)
+    assert guest.get('/api/notes').status_code==200
+    monkeypatch.setenv('GLEAF_PASSWORD','changed-password-456')
+    create_app(config,start_maintenance=False)
+    assert guest.get('/api/notes').status_code==401
+    assert guest.post('/api/login',json={'password':'changed-password-456'},headers=HEAD).status_code==200
+    monkeypatch.setenv('GLEAF_PASSWORD','short')
+    with pytest.raises(StartupError):
+        create_app(config,start_maintenance=False)
