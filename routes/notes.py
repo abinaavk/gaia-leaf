@@ -30,7 +30,7 @@ def notes():
         where.append('n.trashed_at IS NOT NULL')
     else:
         where.append('n.trashed_at IS NULL')
-        if not query:
+        if not query and request.args.get('all')!='1':
             if view=='reminders':
                 where.append('n.reminder_at IS NOT NULL')
             else:
