@@ -5,6 +5,7 @@ import {useApp} from '../context.js';
 import {bodyToItems, itemsToBody} from '../lib/checklist.js';
 import {formatEdited} from '../lib/time.js';
 import {diffPayload, draftPayload, noteToDraft, useDraft} from '../lib/useDraft.js';
+import {useBackClose} from '../lib/mobile.js';
 import {ChecklistMenuItems} from './ChecklistEditor.jsx';
 import {NoteBody} from './NoteBody.jsx';
 import {NoteToolbar} from './NoteToolbar.jsx';
@@ -35,6 +36,12 @@ export function NoteModal({note, onClose}) {
         setStatus('saved');
         app.noteSaved(saved);
       } catch (error) {
+        // No connection: keep the change on this device; it's sent when the connection is back.
+        if (error instanceof ApiError && error.status === 0 && await app.keepOffline(note.id, changes, note)) {
+          base.current = next;
+          setStatus('device');
+          return;
+        }
         setStatus('error');
         app.toast(error instanceof ApiError ? error.message : 'Could not save this note.');
       }
@@ -60,6 +67,8 @@ export function NoteModal({note, onClose}) {
     onClose();
     after?.();
   }, [save, onClose]);
+
+  useBackClose(true, () => close());
 
   useEffect(() => {
     const onKey = (e) => {
@@ -102,7 +111,7 @@ export function NoteModal({note, onClose}) {
 
   const merged = {...note, ...draft};
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div className="modal-backdrop sheet" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className={`modal note-${draft.color}`} role="dialog" aria-modal="true" aria-label="Edit note" ref={dialog} onKeyDown={trap}>
         <button type="button" className={`icon-btn pin-btn${draft.pinned ? ' on' : ''}`} aria-pressed={draft.pinned}
           aria-label={draft.pinned ? 'Unpin note' : 'Pin note'} title={draft.pinned ? 'Unpin note' : 'Pin note'} onClick={() => set({pinned: !draft.pinned})}>
@@ -124,7 +133,7 @@ export function NoteModal({note, onClose}) {
               ...(draft.type === 'checklist' ? ChecklistMenuItems(draft.items, (items) => set({items})) : []),
             ]} />
           <div className="modal-meta">
-            <span className={`save-state ${status}`} role="status" aria-live="polite">{status === 'saving' ? 'Saving…' : status === 'error' ? 'Not saved' : 'Saved'}</span>
+            <span className={`save-state ${status}`} role="status" aria-live="polite">{status === 'saving' ? 'Saving…' : status === 'error' ? 'Not saved' : status === 'device' ? 'Saved on this device' : 'Saved'}</span>
             <span className="edited">{formatEdited(edited)}</span>
           </div>
           <button type="button" className="btn text" onClick={() => close()}>Close</button>

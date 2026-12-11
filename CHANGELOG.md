@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.0 — 2026-12-11
+
+Phones and offline.
+
+- Offline: the last loaded notes, labels and settings are kept on the device, so the app opens and shows your notes with no connection. Notes created and edits made offline are queued and sync on reconnect, when the app comes back to the front, or with "Sync now". Sign-out clears the device copy. Settings can turn it off.
+- Phones: two columns on small screens, swipe a card sideways to archive or unarchive it, Back closes the editor, menus, search and the sidebar instead of leaving the app, the editor and "Take a note" sit above the on-screen keyboard, menus open as bottom sheets, safe-area padding for notched screens, 16 px fields so iOS doesn't zoom, checklist handles and delete buttons visible without hover, swipe between photos in the lightbox.
+- Photos are resized to 2000 px in the browser before upload, so big phone photos upload fast and no longer hit the 40 megapixel or 15 MB limits; HEIC photos are converted where the browser can decode them.
+- Faster note lists and exports: items, labels and images load in a few batched queries instead of three per note.
+- Images are cached privately by the browser (cleared on sign-out) instead of downloaded again on every view.
+- Popovers no longer close when the on-screen keyboard opens.
+
 ## v1.0.1 — 2026-12-10
 
 Fixes for hosting panels that run `gunicorn app:app`.

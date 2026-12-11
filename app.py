@@ -93,7 +93,10 @@ def create_app(config=None, start_maintenance=True):
             'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; worker-src 'self'",
             'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY',
             'Permissions-Policy':'camera=(), microphone=(), geolocation=()'})
-        if request.path.startswith('/api/') or request.path in ('/','/sw.js'):
+        if request.path.startswith('/api/images/') and response.status_code==200:
+            # Image ids never change content: let the signed-in browser keep them (big saving on phones).
+            response.headers['Cache-Control']='private, max-age=31536000, immutable'
+        elif request.path.startswith('/api/') or request.path in ('/','/sw.js'):
             response.headers['Cache-Control']='no-store'
         if request.path=='/sw.js':
             response.headers['Service-Worker-Allowed']='/'

@@ -25,7 +25,7 @@ def test_auth_headers_rate_limit(guest):
         assert guest.post('/api/login',json={'password':'bad'},headers=HEAD).status_code==401
     assert guest.post('/api/login',json={'password':'test-only-password-123'},headers=HEAD).status_code==429
     response=guest.get('/api/health')
-    assert response.json=={'ok':True,'version':'1.0.1'}
+    assert response.json=={'ok':True,'version':'1.1.0'}
     assert "frame-ancestors 'none'" in response.headers['Content-Security-Policy']
     assert 'Access-Control-Allow-Origin' not in response.headers
     assert response.headers['X-Content-Type-Options']=='nosniff'
@@ -143,9 +143,23 @@ def test_images_format_resize_private_metadata(app,client,fmt):
     path=Path(app.config['DATA_PATH'])/'images'/image['filename']
     decoded=Image.open(path)
     assert not decoded.getexif() and 'private metadata' not in str(decoded.info)
-    assert client.get('/api/images/'+image['id']).headers['Cache-Control']=='no-store'
+    assert client.get('/api/images/'+image['id']).headers['Cache-Control']=='private, max-age=31536000, immutable'
     assert client.get('/api/images/'+image['id']+'/thumb').status_code==200
-    assert app.test_client().get('/api/images/'+image['id']).status_code==401
+    denied=app.test_client().get('/api/images/'+image['id'])
+    assert denied.status_code==401 and denied.headers['Cache-Control']=='no-store'
+
+def test_list_matches_single_note_and_logout_clears_cache(client):
+    labels=[client.post('/api/labels',json={'name':name}).json for name in ('Zeta','alpha')]
+    a=note(client,type='checklist',items=[{'text':'b','checked':True},{'text':'a','indent':1}],label_ids=[x['id'] for x in labels])
+    b=note(client,title='Plain')
+    client.post('/api/notes/'+b['id']+'/images',data={'image':(image_bytes(),'photo.png')})
+    c=note(client,title='Bare')
+    listed={n['id']:n for n in client.get('/api/notes').json['notes']}
+    for n in (a,b,c):
+        assert listed[n['id']]==client.get('/api/notes/'+n['id']).json
+    assert [x['name'] for x in listed[a['id']]['labels']]==['alpha','Zeta']
+    assert [x['text'] for x in listed[a['id']]['items']]==['b','a'] and len(listed[b['id']]['images'])==1
+    assert client.post('/api/logout',json={}).headers['Clear-Site-Data']=='"cache"'
 
 def test_image_spoof_limit_and_path_traversal(client):
     a=note(client); url='/api/notes/'+a['id']+'/images'

@@ -19,6 +19,8 @@
 - Instant FTS5 search with prefix matching, highlighting and type / color / label filters
 - Export (Markdown ZIP, JSON), JSON import, consistent CLI backups
 - Installable PWA with share target and offline shell; keyboard shortcuts (`?`); light / dark / system theme
+- Works offline: notes you've opened stay readable, and new notes and edits made without a connection sync when you're back online
+- Built for phones: two-column grid, swipe a note sideways to archive it, Back closes open windows, sheets sit above the keyboard, safe areas on notched screens, and photos are shrunk on the phone before upload (HEIC included where the browser can read it)
 - Private by design: no analytics, no CDNs, no external fonts or APIs; CSP allows only your own origin
 - Single user, scrypt-hashed password, persisted login rate limit, CSRF header on every write
 
@@ -44,7 +46,7 @@ Open <http://127.0.0.1:8003>. More in [INSTALL.md](INSTALL.md) (systemd, Cloudfl
 `c` new note · `l` new list · `/` or `Ctrl/Cmd+K` search · `Esc` close & save · `Ctrl+Enter` save & close · `g` `a` archive · `g` `n` notes · `j` / `k` move between cards · `e` archive · `#` trash · `p` pin · `Ctrl+Z` / `Ctrl+Shift+Z` undo / redo in a note · `?` help
 
 ## PWA
-Serve over HTTPS and use your browser's "Install app". The service worker caches only the app shell and static assets, never API responses or images. On phones, sharing text or a link to Gaia Leaf creates a note (Web Share Target).
+Serve over HTTPS and use your browser's "Install app". The service worker caches only the app shell and static assets, never API responses. Images are cached privately by the browser. For offline use the app keeps a copy of the notes you've loaded, plus anything written offline, in this browser's IndexedDB; signing out clears it (except changes that haven't synced yet), and Settings → "Keep notes on this device for offline use" turns it off. On phones, sharing text or a link to Gaia Leaf creates a note (Web Share Target).
 
 ## Backup and restore
 `python app.py backup <path>` copies the database (SQLite backup API) and images. See [INSTALL.md](INSTALL.md) for a cron + rclone-to-Backblaze-B2 example and restore steps. Your server's disk can fail: schedule it.
@@ -63,9 +65,9 @@ Full table in [INSTALL.md](INSTALL.md).
 
 ## Known limits
 - **Reminders only notify while Gaia Leaf is open** (tab or installed PWA). A self-hosted PWA cannot reliably notify when fully closed without Web Push, which is not implemented in v1.0. Overdue reminders show as a banner next time you open the app.
-- Offline: the app shell opens and shows "You're offline", but creating notes offline (IndexedDB queue) is not implemented.
+- Offline: notes created offline can't take images until they sync, and searches need a connection. If the same note is edited offline and on another device, the last change to reach the server wins.
 - Single user only; no sharing, sync between users, OCR, voice or drawing (by design).
-- On touch devices, card actions live in the editor dialog (open a note) rather than a hover bar.
+- On touch devices, card actions live in the editor dialog (open a note) rather than a hover bar; swipe sideways to archive.
 - Search uses FTS5 prefix matching, not fuzzy matching.
 
 ## Tests

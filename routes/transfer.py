@@ -7,12 +7,12 @@ import re
 import zipfile
 from pathlib import Path
 from flask import Blueprint, current_app, jsonify, request, send_file
-from core import Invalid, create_note, get_db, now, payload, serialize, text, timestamp, uid
+from core import Invalid, create_note, get_db, now, payload, serialize_many, text, timestamp, uid
 from routes.media import store_image
 bp=Blueprint('transfer',__name__)
 
 def export_data():
-    db=get_db(); notes=[serialize(x) for x in db.execute('SELECT * FROM notes ORDER BY position,id')]
+    db=get_db(); notes=serialize_many(db.execute('SELECT * FROM notes ORDER BY position,id').fetchall())
     images=Path(current_app.config['DATA_PATH'])/'images'
     for note in notes:
         for image in note['images']:

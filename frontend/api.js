@@ -1,3 +1,5 @@
+import {prepareImage} from './lib/images.js';
+
 // Thin fetch wrapper. All writes carry the CSRF header; errors become ApiError with a friendly message.
 export class ApiError extends Error {
   constructor(status, message, code) {
@@ -20,7 +22,9 @@ async function request(method, path, body, {raw} = {}) {
   }
   let response;
   try {
-    response = await fetch(path, {method, headers, body: payload, credentials: 'same-origin'});
+    // Reads give up after 20 s on a weak mobile signal so the device copy can be shown instead of a spinner.
+    const signal = method === 'GET' && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined;
+    response = await fetch(path, {method, headers, body: payload, credentials: 'same-origin', signal});
   } catch {
     throw new ApiError(0, "You're offline or the server can't be reached.", 'network');
   }
@@ -71,9 +75,11 @@ export const api = {
   restoreNote: (id) => request('POST', `/api/notes/${id}/restore`, {}),
   reorder: (data) => request('POST', '/api/notes/reorder', data),
   setLabels: (id, label_ids) => request('PUT', `/api/notes/${id}/labels`, {label_ids}),
-  uploadImage(noteId, file) {
+  async uploadImage(noteId, file) {
+    // Large phone photos are shrunk to the server's 2000 px first: faster uploads, fewer rejected images.
+    const ready = await prepareImage(file);
     const form = new FormData();
-    form.append('image', file, file.name || 'image');
+    form.append('image', ready, ready.name || 'image');
     return request('POST', `/api/notes/${noteId}/images`, form);
   },
   deleteImage: (id) => request('DELETE', `/api/images/${id}`),
