@@ -1,6 +1,7 @@
 import {useRef, useState} from 'react';
 import {Icon} from '../icons.jsx';
 import {COLORS} from '../lib/colors.js';
+import {useBackClose} from '../lib/mobile.js';
 
 const TYPES = [['checklist', 'Lists', 'checklist'], ['images', 'Images', 'image'], ['reminders', 'Reminders', 'bell']];
 
@@ -17,6 +18,8 @@ export function SearchBar({query, setQuery, filters, setFilters, labels, inputRe
   ].filter(Boolean);
   const showPanel = focused && (!query || active.length < 3);
   const clear = () => { setQuery(''); setFilters({}); setMobileOpen(false); inputRef.current?.blur(); };
+  // Phones: Back closes the full-width search first.
+  useBackClose(mobileOpen, clear);
 
   return (
     <div className={`search-wrap${mobileOpen ? ' mobile-open' : ''}`} ref={box}

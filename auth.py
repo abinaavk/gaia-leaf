@@ -80,7 +80,10 @@ def login():
 @bp.post('/api/logout')
 def logout():
     session.clear()
-    return jsonify(ok=True)
+    response=jsonify(ok=True)
+    # Images are cached privately by the browser; drop them when signing out (HTTPS or localhost only).
+    response.headers['Clear-Site-Data']='"cache"'
+    return response
 
 @bp.get('/api/me')
 def me():

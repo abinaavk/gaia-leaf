@@ -11,6 +11,11 @@ import {TakeNote} from './components/TakeNote.jsx';
 import {TopBar} from './components/TopBar.jsx';
 import {Icon} from './icons.jsx';
 import {groupReminders, isOverdue} from './lib/time.js';
+import {
+  addToOutbox, applyChanges, clearDevice, isLocal, localNote, queueEdit, readCache, readEdits, readOutbox, removeEdit, removeFromOutbox,
+  viewKey, writeCache,
+} from './lib/offline.js';
+import {narrowScreen, trackKeyboard, useBackClose} from './lib/mobile.js';
 
 const DEFAULT_SETTINGS = {theme: 'system', view: 'grid', density: 'comfortable', move_completed: true};
 let toastId = 0;
@@ -44,6 +49,12 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [dismissed, setDismissed] = useState(() => new Set());
   const [tick, setTick] = useState(0);
+  const [outbox, setOutbox] = useState([]); // notes written offline, shown until they sync
+  const [queuedEdits, setQueuedEdits] = useState(0);
+  const [fromDevice, setFromDevice] = useState(false);
+  const syncing = useRef(false);
+  const offlineToast = useRef(0);
+  const lastLoad = useRef(0);
   const searchInput = useRef(null);
   const notesRef = useRef(notes);
   const labelsRef = useRef([]);
@@ -63,8 +74,10 @@ export default function App() {
   const closeToast = useCallback(() => setToast(null), []);
   const fail = useCallback((e) => toast(messageOf(e)), [toast]);
 
+  useEffect(() => trackKeyboard(), []);
   useEffect(() => {
-    setUnauthorizedHandler(() => setAuth('out'));
+    // Signed out elsewhere or the password changed: forget the device copy (unsynced work is kept).
+    setUnauthorizedHandler(() => { setAuth('out'); clearDevice(); });
     const on = () => setOnline(true);
     const off = () => setOnline(false);
     window.addEventListener('online', on);
@@ -102,17 +115,33 @@ export default function App() {
   const loadNotes = useCallback(async (quiet = false) => {
     const id = ++loadId.current;
     if (!quiet) setLoading(true);
+    const key = viewKey(params);
     try {
       const list = await api.notes(params);
-      if (id === loadId.current) { setNotes(list); setLoaded(true); }
-    } catch (e) { if (id === loadId.current) fail(e); } finally { if (id === loadId.current) setLoading(false); }
+      lastLoad.current = Date.now();
+      if (id === loadId.current) { setNotes(list); setLoaded(true); setFromDevice(false); }
+      if (key) writeCache(key, list);
+    } catch (e) {
+      // No connection: show the copy saved on this device for this view, if there is one.
+      const cached = e.status === 0 && key ? await readCache(key) : null;
+      if (id !== loadId.current) return;
+      if (cached) { setNotes(cached); setLoaded(true); setFromDevice(true); } else fail(e);
+    } finally { if (id === loadId.current) setLoading(false); }
   }, [params, fail]);
 
   const loadReminders = useCallback(async () => {
-    try { setReminders(await api.notes({view: 'reminders'})); } catch { /* retried on the next tick */ }
+    try {
+      const list = await api.notes({view: 'reminders'});
+      setReminders(list);
+      writeCache('reminders', list);
+    } catch (e) {
+      if (e.status === 0) { const cached = await readCache('reminders'); if (cached) setReminders(cached); }
+    }
   }, []);
 
   const boot = useCallback(async () => {
+    readOutbox().then((list) => setOutbox(list.map((x) => x.note)));
+    readEdits().then((all) => setQueuedEdits(Object.keys(all).length));
     try {
       await api.me();
       const [s, l] = await Promise.all([api.settings(), api.labels()]);
@@ -120,10 +149,16 @@ export default function App() {
       setLabels(l);
       setAuth('in');
     } catch (e) {
+      if (e.status === 0) {
+        // Offline: open with the copy saved on this device, if there is one.
+        const saved = await readCache('boot');
+        if (saved) { setSettings({...DEFAULT_SETTINGS, ...saved.settings}); setLabels(saved.labels || []); setAuth('in'); return; }
+      }
       setAuth(e.status === 401 ? 'out' : e.status === 0 ? 'offline' : 'out');
     }
   }, []);
   useEffect(() => { boot(); }, [boot]);
+  useEffect(() => { if (auth === 'in') writeCache('boot', {settings, labels}); }, [auth, settings, labels]);
 
   useEffect(() => {
     if (auth !== 'in') return undefined;
@@ -161,6 +196,25 @@ export default function App() {
   const drop = useCallback((id) => setNotes((list) => list.filter((n) => n.id !== id)), []);
   const find = (id) => notesRef.current.find((n) => n.id === id);
 
+  const offlineNotice = useCallback(() => {
+    if (Date.now() - offlineToast.current < 60000) return;
+    offlineToast.current = Date.now();
+    toast("You're offline. Changes are kept on this device and sync when you reconnect.");
+  }, [toast]);
+
+  /** Keep a PATCH on this device when the server can't be reached. Returns false if the device can't store it. */
+  const keepOffline = useCallback(async (id, changes, base) => {
+    if (isLocal(id)) return false;
+    try {
+      await queueEdit(id, changes);
+      readEdits().then((all) => setQueuedEdits(Object.keys(all).length));
+      const current = find(id) || base;
+      if (current) upsert(applyChanges(current, changes, labelsRef.current));
+      offlineNotice();
+      return true;
+    } catch { return false; }
+  }, [upsert, offlineNotice]);
+
   /** Optimistic PATCH: UI changes at once, saves are serialised per note, failures roll back. */
   const patch = useCallback((id, changes) => {
     const before = find(id);
@@ -176,6 +230,7 @@ export default function App() {
         if (pending.current.get(id) === 1) upsert(saved);
         if ('reminder_at' in changes || 'reminder_done' in changes) loadReminders();
       } catch (e) {
+        if (e.status === 0 && await keepOffline(id, body)) return;
         const revert = Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]]));
         upsert({...(find(id) || before), ...revert});
         fail(e);
@@ -185,7 +240,7 @@ export default function App() {
     });
     queues.current.set(id, run);
     return run;
-  }, [upsert, loadReminders, fail]);
+  }, [upsert, loadReminders, fail, keepOffline]);
 
   const noteSaved = useCallback((saved) => { upsert(saved); loadReminders(); }, [upsert, loadReminders]);
   const refreshNote = useCallback(async (id) => { try { upsert(await api.getNote(id)); } catch { /* ignore */ } }, [upsert]);
@@ -255,8 +310,77 @@ export default function App() {
       if (payload.archived) toast('Note archived');
       upsert(note);
       loadReminders();
-    } catch (e) { fail(e); }
+    } catch (e) {
+      if (e.status !== 0) { fail(e); return; }
+      // Offline: keep the note (and its photos) on this device and send it when the connection is back.
+      const note = localNote(payload, labelsRef.current);
+      try {
+        await addToOutbox({id: note.id, payload, files: files.slice(0, 10), note});
+        setOutbox((list) => [...list, note]);
+        toast("Saved on this device. It syncs when you're back online.");
+      } catch { fail(e); }
+    }
   }, [upsert, toast, fail, loadReminders]);
+
+  /** Send notes written offline and queued edits. Safe to call often; runs one pass at a time. */
+  const sync = useCallback(async () => {
+    if (syncing.current) return;
+    syncing.current = true;
+    let sent = 0;
+    try {
+      const edits = await readEdits();
+      for (const [id, changes] of Object.entries(edits)) {
+        try {
+          const saved = await api.patchNote(id, changes);
+          await removeEdit(id, changes);
+          upsert(saved);
+          sent += 1;
+        } catch (e) {
+          if (e.status === 0) return;
+          await removeEdit(id); // the note is gone or the change is invalid: it can't succeed later either
+          if (e.status !== 404) fail(e);
+        }
+      }
+      for (const entry of await readOutbox()) {
+        try {
+          let note;
+          try { note = await api.createNote(entry.payload); } catch (e) {
+            // A label deleted meanwhile shouldn't block the note itself.
+            if (e.status !== 404 || !entry.payload.label_ids?.length) throw e;
+            note = await api.createNote({...entry.payload, label_ids: []});
+          }
+          await removeFromOutbox(entry.id);
+          setOutbox((list) => list.filter((n) => n.id !== entry.id));
+          for (const file of entry.files || []) { try { await api.uploadImage(note.id, file); } catch (e) { fail(e); } }
+          sent += 1;
+        } catch (e) {
+          if (e.status === 0) return;
+          fail(e);
+        }
+      }
+    } finally {
+      syncing.current = false;
+      setQueuedEdits(Object.keys(await readEdits()).length);
+      if (sent) { loadNotes(true); loadReminders(); toast(sent === 1 ? 'Synced 1 offline change' : `Synced ${sent} offline changes`); }
+    }
+  }, [upsert, fail, loadNotes, loadReminders, toast]);
+
+  // Coming back to the app (phone unlocked, tab switched) or reconnecting: send offline work, then fetch
+  // what changed on other devices.
+  useEffect(() => {
+    if (auth !== 'in') return undefined;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      sync();
+      if (Date.now() - lastLoad.current > 15000) { loadNotes(true); loadReminders(); }
+    };
+    const back = () => { setOnline(true); sync(); loadNotes(true); loadReminders(); };
+    if (navigator.onLine) sync();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', back);
+    return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('online', back); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth, params]);
 
   const toggleItem = useCallback((noteId, itemId) => {
     const n = find(noteId);
@@ -322,7 +446,11 @@ export default function App() {
     setSettings((s) => ({...s, ...change}));
     try { await api.saveSettings(change); } catch (e) { setSettings(before); fail(e); }
   }, [settings, fail]);
-  const signOut = useCallback(async () => { try { await api.logout(); } catch { /* ignore */ } setAuth('out'); setNotes([]); setLoaded(false); }, []);
+  const signOut = useCallback(async () => {
+    try { await api.logout(); } catch { /* ignore */ }
+    await clearDevice();
+    setAuth('out'); setNotes([]); setLoaded(false);
+  }, []);
   const importFile = useCallback(async (file) => {
     if (!file) return;
     try {
@@ -363,7 +491,14 @@ export default function App() {
   }, [reminders, tick]);
 
   // ---- keyboard shortcuts -------------------------------------------------------------------
+  // Notes written offline show in their view until the server has them.
+  const shown = useMemo(() => {
+    const local = searching ? [] : outbox.filter(belongs);
+    return local.length ? sortNotes([...local, ...notes]) : notes;
+  }, [notes, outbox, belongs, searching]);
+
   const sections = useMemo(() => {
+    const notes = shown;
     if (searching) return [{key: 'results', notes}];
     if (route.name === 'reminders') {
       const g = groupReminders(notes.filter((n) => n.reminder_at));
@@ -375,7 +510,7 @@ export default function App() {
       if (pinned.length) return [{key: 'pinned', title: 'Pinned', notes: pinned}, ...(others.length ? [{key: 'others', title: 'Others', notes: others}] : [])];
     }
     return [{key: 'all', notes}];
-  }, [notes, searching, route.name]);
+  }, [shown, searching, route.name]);
 
   const focusedCard = () => document.activeElement?.closest?.('.card[data-id]');
   const moveFocus = (dir) => {
@@ -400,6 +535,7 @@ export default function App() {
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (editingId || dialog || lightbox || document.querySelector('[data-popover]')) return;
       const card = focusedCard();
+      if (card && isLocal(card.dataset.id) && ['e', '#', 'p'].includes(e.key)) return;
       if (gPressed.current && Date.now() - gPressed.current < 1200) {
         gPressed.current = 0;
         const go = {a: '#/archive', n: '#/', r: '#/reminders', t: '#/trash'}[e.key];
@@ -435,7 +571,11 @@ export default function App() {
     suppressClick: () => { dragged.current = true; setTimeout(() => { dragged.current = false; }, 0); },
     consumeDrag: () => dragged.current,
     navOpen, toggleNav: () => setNavOpen((o) => !o),
+    keepOffline, sync,
   };
+
+  // Back closes the slide-out menu on phones instead of leaving the app.
+  useBackClose(navOpen && narrowScreen(), () => setNavOpen(false));
 
   if (auth === 'loading') return <div className="boot" aria-busy="true" />;
   if (auth === 'offline') return <OfflineScreen onRetry={() => { setAuth('loading'); boot(); }} />;
@@ -458,7 +598,16 @@ export default function App() {
           </div>
           <main id="main" tabIndex={-1}>
             <div className="content">
-              {!online && <Banner tone="warn"><Icon name="offline" size={20} /> You're offline. Changes can't be saved until you reconnect.</Banner>}
+              {(!online || fromDevice) && (
+                <Banner tone="warn"><Icon name="offline" size={20} />
+                  {fromDevice ? ' Showing the copy saved on this device.' : " You're offline."} New notes and edits are kept on this device and sync when you reconnect.
+                </Banner>
+              )}
+              {online && !fromDevice && (outbox.length > 0 || queuedEdits > 0) && (
+                <Banner tone="info" actions={<button type="button" className="btn text" onClick={sync}>Sync now</button>}>
+                  <Icon name="refresh" size={20} /> {outbox.length + queuedEdits === 1 ? '1 change is' : `${outbox.length + queuedEdits} changes are`} waiting to sync.
+                </Banner>
+              )}
               {dueNow.length > 0 && (
                 <Banner tone="reminder" actions={<button type="button" className="btn text" onClick={() => setDismissed((d) => new Set([...d, ...overdue.map((n) => n.id + n.reminder_at)]))}>Dismiss</button>}>
                   <Icon name="bell" size={20} /> <strong>{overdue.length === 1 ? '1 reminder is due' : `${overdue.length} reminders are due`}:</strong>{' '}
@@ -476,7 +625,7 @@ export default function App() {
               {labelRoute && !searching && <h1 className="page-title">{labelRoute.name}</h1>}
               {route.name === 'reminders' && !searching && <h1 className="page-title">Reminders</h1>}
               {showTake && <TakeNote key={rkey} defaultLabel={labelRoute} openRequest={openRequest} />}
-              {!loaded ? <Skeletons /> : notes.length === 0 ? (loading ? <Skeletons /> : <EmptyState kind={kind} />) : (
+              {!loaded ? <Skeletons /> : shown.length === 0 ? (loading ? <Skeletons /> : <EmptyState kind={kind} />) : (
                 <NotesGrid sections={sections} view={route.name} query={query.trim()} reorderable={!searching && ['notes', 'label', 'archive'].includes(route.name)} />
               )}
             </div>

@@ -3,6 +3,7 @@ import {Icon} from '../icons.jsx';
 import {useApp} from '../context.js';
 import {bodyToItems, itemsToBody, makeItem} from '../lib/checklist.js';
 import {draftPayload, emptyDraft, isEmptyDraft, useDraft} from '../lib/useDraft.js';
+import {useBackClose} from '../lib/mobile.js';
 import {ChecklistMenuItems} from './ChecklistEditor.jsx';
 import {NoteBody} from './NoteBody.jsx';
 import {NoteToolbar} from './NoteToolbar.jsx';
@@ -41,6 +42,9 @@ export function TakeNote({defaultLabel, openRequest}) {
     await app.createNote(payload, d.pending.map((p) => p.file));
     d.pending.forEach((p) => URL.revokeObjectURL(p.url));
   }, [app, get]);
+
+  // On phones the open bar is a bottom sheet: Back saves and closes it.
+  useBackClose(open, finish);
 
   useEffect(() => {
     if (!open) return undefined;

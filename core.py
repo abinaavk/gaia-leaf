@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from flask import current_app, g
 
-VERSION = '1.0.1'
+VERSION = '1.1.0'
 COLORS = ('default','red','orange','yellow','green','teal','blue','darkblue','purple','pink','brown','grey')
 WRITE_LOCK = threading.RLock()
 
@@ -105,15 +105,33 @@ def find_note(note_id):
         raise Invalid('Note not found.',404)
     return row
 
-def serialize(row):
+def serialize_many(rows):
+    """Serialize notes with their items, labels and images in three queries per batch, not three per note."""
     db = get_db()
-    result = dict(row)
-    for key in ('pinned','archived','reminder_done'):
-        result[key] = bool(result[key])
-    result['items'] = [dict(x) | {'checked':bool(x['checked'])} for x in db.execute('SELECT * FROM checklist_items WHERE note_id=? ORDER BY position,id',(row['id'],))]
-    result['labels'] = [dict(x) for x in db.execute('SELECT labels.* FROM labels JOIN note_labels ON labels.id=label_id WHERE note_id=? ORDER BY name',(row['id'],))]
-    result['images'] = [dict(x) for x in db.execute('SELECT * FROM attachments WHERE note_id=? ORDER BY created_at,id',(row['id'],))]
-    return result
+    results = []
+    for row in rows:
+        result = dict(row)
+        for key in ('pinned','archived','reminder_done'):
+            result[key] = bool(result[key])
+        result['items'] = []; result['labels'] = []; result['images'] = []
+        results.append(result)
+    by_id = {r['id']:r for r in results}
+    ids = list(by_id)
+    # Stay well below SQLite's bound-parameter limit.
+    for start in range(0, len(ids), 500):
+        chunk = ids[start:start+500]
+        marks = ','.join('?'*len(chunk))
+        for x in db.execute(f'SELECT * FROM checklist_items WHERE note_id IN ({marks}) ORDER BY position,id',chunk):
+            by_id[x['note_id']]['items'].append(dict(x) | {'checked':bool(x['checked'])})
+        for x in db.execute(f'SELECT note_labels.note_id AS note_id,labels.* FROM labels JOIN note_labels ON labels.id=label_id WHERE note_id IN ({marks}) ORDER BY labels.name',chunk):
+            label = dict(x); note_id = label.pop('note_id')
+            by_id[note_id]['labels'].append(label)
+        for x in db.execute(f'SELECT * FROM attachments WHERE note_id IN ({marks}) ORDER BY created_at,id',chunk):
+            by_id[x['note_id']]['images'].append(dict(x))
+    return results
+
+def serialize(row):
+    return serialize_many([row])[0]
 
 def note_values(data):
     allowed = {'type','title','body','color','pinned','archived','reminder_at','reminder_repeat','reminder_done'}

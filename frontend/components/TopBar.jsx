@@ -3,11 +3,13 @@ import {Icon, Logo} from '../icons.jsx';
 import {PopButton} from './Popover.jsx';
 import {SearchBar} from './SearchBar.jsx';
 import {useApp} from '../context.js';
+import {offlineEnabled, setOfflineEnabled} from '../lib/offline.js';
 
 function SettingsPanel({close}) {
   const app = useApp();
   const {settings} = app;
   const file = useRef(null);
+  const [offline, setOffline] = useState(offlineEnabled);
   const radio = (key, options) => (
     <div className="seg" role="radiogroup" aria-label={key}>
       {options.map(([value, text]) => (
@@ -25,6 +27,12 @@ function SettingsPanel({close}) {
       <label className="check-row spaced">
         <input type="checkbox" checked={settings.move_completed} onChange={(e) => app.saveSettings({move_completed: e.target.checked})} />
         <span>Move checked items to the bottom</span>
+      </label>
+      <label className="check-row spaced">
+        <input type="checkbox" checked={offline} onChange={(e) => {
+          setOffline(e.target.checked); setOfflineEnabled(e.target.checked);
+        }} />
+        <span>Keep notes on this device for offline use</span>
       </label>
       <div className="divider" />
       <a className="menu-item" href="/api/export.zip" download><Icon name="download" size={18} /><span>Export Markdown + images (ZIP)</span></a>

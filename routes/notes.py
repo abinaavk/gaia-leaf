@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta
 from flask import Blueprint, jsonify, request
 from core import (COLORS, Invalid, create_note, find_note, get_db, note_values, now,
-                  payload, reorder, replace_items, serialize, text, uid, boolean)
+                  payload, reorder, replace_items, serialize, serialize_many, text, uid, boolean)
 bp=Blueprint('notes',__name__)
 
 def set_labels(note_id,ids):
@@ -69,7 +69,7 @@ def notes():
     except ValueError:
         raise Invalid('Invalid pagination.')
     rows=db.execute('SELECT n.*'+highlights+' FROM notes n'+join+' WHERE '+' AND '.join(where)+' ORDER BY n.pinned DESC,n.position,n.id LIMIT ? OFFSET ?',args+[limit+1,offset]).fetchall()
-    return jsonify(notes=[serialize(r) for r in rows[:limit]],cursor=str(offset+limit) if len(rows)>limit else None)
+    return jsonify(notes=serialize_many(rows[:limit]),cursor=str(offset+limit) if len(rows)>limit else None)
 
 @bp.post('/api/notes')
 def add_note():

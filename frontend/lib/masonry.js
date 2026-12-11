@@ -2,7 +2,8 @@
 
 export function columnCount(width, view = 'grid') {
   if (view === 'list') return 1;
-  if (width < 600) return 1;
+  if (width < 300) return 1;
+  if (width < 600) return 2; // phones: two columns, like other note boards
   if (width < 900) return 2;
   if (width < 1100) return 3;
   if (width < 1300) return 4;

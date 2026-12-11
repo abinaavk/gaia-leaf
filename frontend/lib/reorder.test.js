@@ -24,7 +24,7 @@ describe('reorder', () => {
 
 describe('masonry', () => {
   it('chooses columns by width', () => {
-    expect([400, 700, 1000, 1200, 1500, 2000].map((w) => columnCount(w))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect([250, 400, 700, 1000, 1200, 1500, 2000].map((w) => columnCount(w))).toEqual([1, 2, 2, 3, 4, 5, 6]);
     expect(columnCount(2000, 'list')).toBe(1);
   });
   it('balances columns and preserves order', () => {

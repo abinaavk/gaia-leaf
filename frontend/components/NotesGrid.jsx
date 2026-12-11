@@ -2,11 +2,13 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useApp} from '../context.js';
 import {columnCount, distribute, estimateHeight} from '../lib/masonry.js';
 import {dropTarget, moveId, neighbours} from '../lib/reorder.js';
+import {swipeOutcome} from '../lib/mobile.js';
 import {NoteCard} from './NoteCard.jsx';
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Masonry sections of cards with pointer-based drag-and-drop (mouse: drag; touch: press and hold). */
+/** Masonry sections of cards with pointer-based drag-and-drop (mouse: drag; touch: press and hold) and, on touch
+ *  screens, swipe sideways to archive or unarchive. */
 export function NotesGrid({sections, view, query, reorderable}) {
   const app = useApp();
   const root = useRef(null);
@@ -44,15 +46,18 @@ export function NotesGrid({sections, view, query, reorderable}) {
   const columns = columnCount(width, gridView);
 
   const startDrag = (e, note, section) => {
-    if (!reorderable || e.button > 0 || e.target.closest('button, input, textarea, a, select, label, mark')) return;
-    const card = e.currentTarget;
     const touch = e.pointerType !== 'mouse';
+    const canSwipe = touch && view !== 'trash' && !note.local;
+    if ((!reorderable && !canSwipe) || e.button > 0 || e.target.closest('button, input, textarea, a, select, label, mark')) return;
+    const card = e.currentTarget;
     const origin = {x: e.clientX, y: e.clientY};
     let ghost = null;
     let timer = null;
     let latest = section.notes.map((n) => n.id);
     let offset = {x: 0, y: 0};
     let active = false;
+    let swiping = false;
+    let swipe = {dx: 0, x: e.clientX, t: e.timeStamp, v: 0, armed: false};
 
     const block = (ev) => { if (active) ev.preventDefault(); };
     const begin = () => {
@@ -69,9 +74,31 @@ export function NotesGrid({sections, view, query, reorderable}) {
       navigator.vibrate?.(8);
     };
     const move = (ev) => {
-      const dist = Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y);
+      const dx = ev.clientX - origin.x;
+      const dy = ev.clientY - origin.y;
+      if (swiping) {
+        ev.preventDefault();
+        const dt = Math.max(1, ev.timeStamp - swipe.t);
+        swipe = {...swipe, dx, v: (ev.clientX - swipe.x) / dt, x: ev.clientX, t: ev.timeStamp};
+        const width = card.offsetWidth || 300;
+        card.style.transform = `translateX(${dx}px) rotate(${dx / width * 3}deg)`;
+        card.style.opacity = String(1 - Math.min(Math.abs(dx) / width, 1) * 0.6);
+        const armed = !!swipeOutcome(dx, width);
+        if (armed !== swipe.armed) { swipe.armed = armed; if (armed) navigator.vibrate?.(6); }
+        return;
+      }
+      const dist = Math.hypot(dx, dy);
       if (!active) {
-        if (touch ? dist > 8 : dist > 5) { if (touch) cleanup(); else begin(); }
+        if (touch ? dist > 8 : dist > 5) {
+          if (touch && canSwipe && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            // A quick sideways move (before the long-press that starts reordering) is a swipe.
+            clearTimeout(timer);
+            swiping = true;
+            card.classList.add('swiping');
+            return;
+          }
+          if (touch) cleanup(); else begin();
+        }
         if (!active) return;
       }
       ev.preventDefault();
@@ -98,7 +125,26 @@ export function NotesGrid({sections, view, query, reorderable}) {
       setPreview(null);
       active = false;
     }
+    function endSwipe(commit) {
+      swiping = false;
+      const width = card.offsetWidth || 300;
+      const way = commit ? swipeOutcome(swipe.dx, width, swipe.v) : null;
+      const reset = () => { card.classList.remove('swiping'); card.style.transform = ''; card.style.opacity = ''; };
+      app.suppressClick();
+      if (!way) {
+        if (reduced() || !swipe.dx) { reset(); return; }
+        card.animate([{transform: card.style.transform, opacity: card.style.opacity}, {transform: 'none', opacity: 1}], {duration: 160, easing: 'ease-out'}).finished.finally(reset);
+        card.style.transform = ''; card.style.opacity = '';
+        return;
+      }
+      const off = (way === 'right' ? 1 : -1) * (window.innerWidth || width * 2);
+      const done = () => { reset(); app.setArchived(note.id, !note.archived); };
+      if (reduced()) { done(); return; }
+      card.animate([{transform: card.style.transform, opacity: card.style.opacity}, {transform: `translateX(${off}px)`, opacity: 0}], {duration: 160, easing: 'ease-in', fill: 'forwards'})
+        .finished.then(done, done);
+    }
     function up() {
+      if (swiping) { cleanup(); endSwipe(true); return; }
       const moved = active;
       const changed = latest.join() !== section.notes.map((n) => n.id).join();
       cleanup();
@@ -107,14 +153,14 @@ export function NotesGrid({sections, view, query, reorderable}) {
         if (changed) app.reorderNotes(note.id, latest, neighbours(latest, note.id));
       }
     }
-    function cancel() { cleanup(); }
+    function cancel() { const was = swiping; cleanup(); if (was) endSwipe(false); }
     function key(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); cleanup(); } }
     document.addEventListener('pointermove', move, {passive: false});
     document.addEventListener('pointerup', up);
     document.addEventListener('pointercancel', cancel);
     document.addEventListener('touchmove', block, {passive: false});
     document.addEventListener('keydown', key, true);
-    if (touch) timer = setTimeout(begin, 300);
+    if (touch && reorderable) timer = setTimeout(begin, 300);
   };
 
   const keyNav = (e, note, section) => {

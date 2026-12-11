@@ -36,11 +36,14 @@ export function Popover({anchor, onClose, label, className = '', children}) {
     };
     document.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', onClose);
+    // Only a width change closes it: on phones the on-screen keyboard changes the height while typing a label.
+    let width = window.innerWidth;
+    const onResize = () => { if (window.innerWidth !== width) { width = window.innerWidth; onClose(); } };
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('resize', onResize);
     };
   }, [anchor, onClose]);
 
