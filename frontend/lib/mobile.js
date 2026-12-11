@@ -62,6 +62,24 @@ export function trackKeyboard() {
 export const coarsePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
 export const narrowScreen = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 899px)').matches;
 
+// ---- Layout -------------------------------------------------------------------------------------
+/** How navigation is shown at a window width (styles.css uses the same breakpoints). Pure, for tests.
+ *  'drawer': phones, a slide-out menu. 'rail': tablets, a narrow rail that the menu button widens over the notes.
+ *  'sidebar': computers, a sidebar beside the notes that the menu button collapses to a rail. */
+export function navMode(width) {
+  if (width >= 900) return 'sidebar';
+  if (width >= 600) return 'rail';
+  return 'drawer';
+}
+
+/** Whether the computer sidebar shows as a rail: the saved choice, otherwise only when the window is too narrow
+ *  for a full sidebar and a comfortable board of notes. Pure, for tests. */
+export function railCollapsed(saved, width) {
+  if (saved === 'collapsed') return true;
+  if (saved === 'expanded') return false;
+  return width < 1200;
+}
+
 // ---- Swipe -------------------------------------------------------------------------------------
 /** Decides what a horizontal gesture means. Pure, for tests. */
 export function swipeOutcome(dx, width, velocity = 0) {

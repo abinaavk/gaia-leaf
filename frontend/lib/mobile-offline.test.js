@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {fitWithin, plan} from './images.js';
-import {swipeOutcome} from './mobile.js';
+import {navMode, railCollapsed, swipeOutcome} from './mobile.js';
 import {applyChanges, isLocal, localNote, viewKey} from './offline.js';
 
 describe('image preparation', () => {
@@ -60,5 +60,22 @@ describe('offline copy', () => {
     expect(next.items.map((i) => [i.id, i.text, i.checked])).toEqual([[70, 'a', true], ['7-q1', 'b', false]]);
     expect(applyChanges(note, {type: 'text', body: 'x'}).items).toEqual([]);
     expect(note.title).toBe('Old');
+  });
+});
+
+describe('navigation by screen size', () => {
+  it('uses a drawer on phones, a rail on tablets and a sidebar on computers', () => {
+    expect(navMode(390)).toBe('drawer');
+    expect(navMode(599)).toBe('drawer');
+    expect(navMode(600)).toBe('rail');
+    expect(navMode(899)).toBe('rail');
+    expect(navMode(900)).toBe('sidebar');
+    expect(navMode(1920)).toBe('sidebar');
+  });
+  it('keeps the saved sidebar choice and otherwise collapses below 1200 px', () => {
+    expect(railCollapsed('collapsed', 1600)).toBe(true);
+    expect(railCollapsed('expanded', 1000)).toBe(false);
+    expect(railCollapsed(null, 1000)).toBe(true);
+    expect(railCollapsed(null, 1280)).toBe(false);
   });
 });

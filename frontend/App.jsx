@@ -15,7 +15,7 @@ import {
   addToOutbox, applyChanges, clearDevice, isLocal, localNote, queueEdit, readCache, readEdits, readOutbox, removeEdit, removeFromOutbox,
   viewKey, writeCache,
 } from './lib/offline.js';
-import {narrowScreen, trackKeyboard, useBackClose} from './lib/mobile.js';
+import {narrowScreen, navMode, railCollapsed, trackKeyboard, useBackClose} from './lib/mobile.js';
 
 const DEFAULT_SETTINGS = {theme: 'system', view: 'grid', density: 'comfortable', move_completed: true};
 let toastId = 0;
@@ -44,7 +44,9 @@ export default function App() {
   const [dialog, setDialog] = useState(null);
   const [toastState, setToast] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
-  const [hoverNav, setHoverNav] = useState(false);
+  // Computers: the sidebar can collapse to a rail; the choice is kept on this device.
+  const [collapsed, setCollapsed] = useState(() => railCollapsed(localStorage.getItem('gleaf-sidebar'), window.innerWidth));
+  const [mode, setMode] = useState(() => navMode(window.innerWidth));
   const [openRequest, setOpenRequest] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [dismissed, setDismissed] = useState(() => new Set());
@@ -75,6 +77,33 @@ export default function App() {
   const fail = useCallback((e) => toast(messageOf(e)), [toast]);
 
   useEffect(() => trackKeyboard(), []);
+  // Scroll state for the styles: the top bar lifts once the page scrolls, and on phones the note bar at the bottom
+  // slides away while scrolling down and returns on the way up. Set on <html> so nothing re-renders.
+  useEffect(() => {
+    const root = document.documentElement;
+    let last = window.scrollY;
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const y = window.scrollY;
+        root.classList.toggle('scrolled', y > 4);
+        if (Math.abs(y - last) > 8) { root.classList.toggle('scroll-down', y > last && y > 120); last = y; }
+      });
+    };
+    window.addEventListener('scroll', onScroll, {passive: true});
+    return () => { window.removeEventListener('scroll', onScroll); root.classList.remove('scrolled', 'scroll-down'); };
+  }, []);
+  useEffect(() => {
+    const onResize = () => setMode(navMode(window.innerWidth));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  useEffect(() => { if (mode === 'sidebar') setNavOpen(false); }, [mode]);
+  const toggleNav = useCallback(() => {
+    if (navMode(window.innerWidth) !== 'sidebar') { setNavOpen((o) => !o); return; }
+    setCollapsed((c) => { localStorage.setItem('gleaf-sidebar', c ? 'expanded' : 'collapsed'); return !c; });
+  }, []);
   useEffect(() => {
     // Signed out elsewhere or the password changed: forget the device copy (unsynced work is kept).
     setUnauthorizedHandler(() => { setAuth('out'); clearDevice(); });
@@ -93,7 +122,7 @@ export default function App() {
     const apply = () => {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#202124' : '#2e7d4f');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111412' : '#f6f8f5');
     };
     apply();
     localStorage.setItem('gleaf-theme', settings.theme);
@@ -532,6 +561,7 @@ export default function App() {
       const t = e.target;
       const typing = t.closest?.('input, textarea, select, [contenteditable="true"]');
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchInput.current?.focus(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\' && !typing) { e.preventDefault(); toggleNav(); return; }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (editingId || dialog || lightbox || document.querySelector('[data-popover]')) return;
       const card = focusedCard();
@@ -570,7 +600,8 @@ export default function App() {
     editLabels: () => setDialog({kind: 'labels'}), showShortcuts: () => setDialog({kind: 'shortcuts'}),
     suppressClick: () => { dragged.current = true; setTimeout(() => { dragged.current = false; }, 0); },
     consumeDrag: () => dragged.current,
-    navOpen, toggleNav: () => setNavOpen((o) => !o),
+    navOpen, toggleNav,
+    navExpanded: mode === 'sidebar' ? !collapsed : navOpen,
     keepOffline, sync,
   };
 
@@ -586,6 +617,7 @@ export default function App() {
   const labelRoute = route.name === 'label' ? labels.find((l) => l.id === route.id) : null;
   const showTake = !searching && (route.name === 'notes' || route.name === 'label');
   const dueNow = overdue.slice(0, 3);
+  const pageTitle = searching ? '' : labelRoute ? labelRoute.name : {reminders: 'Reminders', archive: 'Archive', trash: 'Trash'}[route.name] || '';
 
   return (
     <AppContext.Provider value={ctx}>
@@ -593,11 +625,12 @@ export default function App() {
       <div className={`app${navOpen ? ' nav-open' : ''}`}>
         <TopBar query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} inputRef={searchInput} loading={loading && loaded} />
         <div className="layout">
-          <div className={`rail${navOpen ? ' expanded' : ''}${hoverNav ? ' hover' : ''}`} onMouseEnter={() => setHoverNav(true)} onMouseLeave={() => setHoverNav(false)}>
-            <Sidebar route={route} labels={labels} open={navOpen} expandedByHover={hoverNav} onNavigate={() => setNavOpen(false)} />
+          <div className={`rail${collapsed ? ' collapsed' : ''}${navOpen ? ' open' : ''}`}>
+            <Sidebar route={route} labels={labels} open={navOpen} onNavigate={() => setNavOpen(false)} />
           </div>
           <main id="main" tabIndex={-1}>
             <div className="content">
+              {pageTitle && <h1 className="page-title">{pageTitle}</h1>}
               {(!online || fromDevice) && (
                 <Banner tone="warn"><Icon name="offline" size={20} />
                   {fromDevice ? ' Showing the copy saved on this device.' : " You're offline."} New notes and edits are kept on this device and sync when you reconnect.
@@ -622,8 +655,6 @@ export default function App() {
                   <Icon name="trash" size={20} /> Notes in Trash are deleted after 7 days.
                 </Banner>
               )}
-              {labelRoute && !searching && <h1 className="page-title">{labelRoute.name}</h1>}
-              {route.name === 'reminders' && !searching && <h1 className="page-title">Reminders</h1>}
               {showTake && <TakeNote key={rkey} defaultLabel={labelRoute} openRequest={openRequest} />}
               {!loaded ? <Skeletons /> : shown.length === 0 ? (loading ? <Skeletons /> : <EmptyState kind={kind} />) : (
                 <NotesGrid sections={sections} view={route.name} query={query.trim()} reorderable={!searching && ['notes', 'label', 'archive'].includes(route.name)} />

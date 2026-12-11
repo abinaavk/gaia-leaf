@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0 — 2026-12-11
+
+A new look for phones and computers.
+
+- One layout per screen size. Phones: a rounded search bar on top, a slide-out menu, and the "Take a note" bar docked at the bottom within reach of a thumb (it slides away while you scroll down). Tablets: a navigation rail with labels. Computers: a sidebar beside your notes that collapses to a rail with the menu button or `Ctrl+\`, and remembers your choice.
+- Calmer colours: a soft green-tinted palette in light and dark, checked for contrast, with the same 12 note colours.
+- Rounder, friendlier shapes: 16 px cards, pill buttons and chips, and a 24 px editor window. On phones the editor opens full height like a page, with its tools at the bottom.
+- Page titles on Reminders, Archive, Trash and label views; the top bar lifts when you scroll.
+- New: start a note with a photo straight from the note bar; `Ctrl/Cmd+K` hint in the search box; `g` `r` and `g` `t` go to Reminders and Trash.
+- Smoother, quicker motion that follows the system's reduced-motion setting, and better support for Windows high-contrast mode.
+
 ## v1.1.0 — 2026-12-11
 
 Phones and offline.
