@@ -20,6 +20,7 @@
 - Export (Markdown ZIP, JSON), JSON import, consistent CLI backups
 - Installable PWA with share target and offline shell; keyboard shortcuts (`?`); light / dark / system theme
 - Works offline: notes you've opened stay readable, and new notes and edits made without a connection sync when you're back online
+- Adapts to the screen: a sidebar on computers that folds into a rail, a labelled rail on tablets, and on phones a rounded search bar with the note bar docked at the bottom
 - Built for phones: two-column grid, swipe a note sideways to archive it, Back closes open windows, sheets sit above the keyboard, safe areas on notched screens, and photos are shrunk on the phone before upload (HEIC included where the browser can read it)
 - Private by design: no analytics, no CDNs, no external fonts or APIs; CSP allows only your own origin
 - Single user, scrypt-hashed password, persisted login rate limit, CSRF header on every write
@@ -43,7 +44,7 @@ Open <http://127.0.0.1:8003>. More in [INSTALL.md](INSTALL.md) (systemd, Cloudfl
 | `GLEAF_PASSWORD` | unset | optional: sets the password on start, for hosting panels without a terminal |
 
 ## Keyboard shortcuts
-`c` new note · `l` new list · `/` or `Ctrl/Cmd+K` search · `Esc` close & save · `Ctrl+Enter` save & close · `g` `a` archive · `g` `n` notes · `j` / `k` move between cards · `e` archive · `#` trash · `p` pin · `Ctrl+Z` / `Ctrl+Shift+Z` undo / redo in a note · `?` help
+`c` new note · `l` new list · `/` or `Ctrl/Cmd+K` search · `Esc` close & save · `Ctrl+Enter` save & close · `g` `a` archive · `g` `n` notes · `g` `r` reminders · `g` `t` trash · `Ctrl/Cmd+\` show or hide the sidebar · `j` / `k` move between cards · `e` archive · `#` trash · `p` pin · `Ctrl+Z` / `Ctrl+Shift+Z` undo / redo in a note · `?` help
 
 ## PWA
 Serve over HTTPS and use your browser's "Install app". The service worker caches only the app shell and static assets, never API responses. Images are cached privately by the browser. For offline use the app keeps a copy of the notes you've loaded, plus anything written offline, in this browser's IndexedDB; signing out clears it (except changes that haven't synced yet), and Settings → "Keep notes on this device for offline use" turns it off. On phones, sharing text or a link to Gaia Leaf creates a note (Web Share Target).

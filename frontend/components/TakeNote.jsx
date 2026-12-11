@@ -5,6 +5,7 @@ import {bodyToItems, itemsToBody, makeItem} from '../lib/checklist.js';
 import {draftPayload, emptyDraft, isEmptyDraft, useDraft} from '../lib/useDraft.js';
 import {useBackClose} from '../lib/mobile.js';
 import {ChecklistMenuItems} from './ChecklistEditor.jsx';
+import {FilePicker} from './popups.jsx';
 import {NoteBody} from './NoteBody.jsx';
 import {NoteToolbar} from './NoteToolbar.jsx';
 
@@ -16,14 +17,16 @@ export function TakeNote({defaultLabel, openRequest}) {
   const [focus, setFocus] = useState('body');
   const box = useRef(null);
 
-  const expand = useCallback((type) => {
+  const expand = useCallback((type, files = []) => {
     const base = emptyDraft(type);
     if (defaultLabel) base.labels = [defaultLabel];
     if (type === 'checklist') base.items = [makeItem('')];
+    if (files.length > 10) app.toast('Each note can contain up to 10 images.');
+    base.pending = files.slice(0, 10).map((file) => ({file, url: URL.createObjectURL(file)}));
     reset(base);
     setFocus('body');
     setOpen(true);
-  }, [defaultLabel, reset]);
+  }, [defaultLabel, reset, app]);
 
   // "c" / "l" keyboard shortcuts and the share target ask the bar to open.
   useEffect(() => {
@@ -77,8 +80,9 @@ export function TakeNote({defaultLabel, openRequest}) {
   if (!open) {
     return (
       <div className="take-note collapsed">
-        <button type="button" className="take-prompt" onClick={() => expand('text')}>Take a note...</button>
-        <button type="button" className="icon-btn" aria-label="New list" title="New list" onClick={() => expand('checklist')}><Icon name="checklist" size={22} /></button>
+        <button type="button" className="take-prompt" onClick={() => expand('text')}><Icon name="edit" size={20} className="take-icon" />Take a note...</button>
+        <button type="button" className="icon-btn" aria-label="New list" title="New list (l)" onClick={() => expand('checklist')}><Icon name="checklist" size={22} /></button>
+        <FilePicker label="New note with image" onFiles={(files) => files.length && expand('text', files)}><Icon name="image" size={22} /></FilePicker>
       </div>
     );
   }

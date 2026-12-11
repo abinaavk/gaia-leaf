@@ -3,6 +3,7 @@ import {Icon} from '../icons.jsx';
 import {COLORS} from '../lib/colors.js';
 import {useBackClose} from '../lib/mobile.js';
 
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 const TYPES = [['checklist', 'Lists', 'checklist'], ['images', 'Images', 'image'], ['reminders', 'Reminders', 'bell']];
 
 /** Search pill with Keep-style suggestion chips (type, colour, label) while focused. */
@@ -25,7 +26,7 @@ export function SearchBar({query, setQuery, filters, setFilters, labels, inputRe
     <div className={`search-wrap${mobileOpen ? ' mobile-open' : ''}`} ref={box}
       onFocus={() => setFocused(true)} onBlur={(e) => { if (!box.current.contains(e.relatedTarget)) setFocused(false); }}>
       <button type="button" className="icon-btn search-toggle" aria-label="Search" onClick={() => { setMobileOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}>
-        <Icon name="search" />
+        <Icon name="search" /><span className="search-toggle-text" aria-hidden="true">Search your notes</span>
       </button>
       <div className="search" role="search">
         <Icon name="search" className="search-icon" />
@@ -34,9 +35,10 @@ export function SearchBar({query, setQuery, filters, setFilters, labels, inputRe
             {f.text} <Icon name="close" size={14} />
           </button>
         ))}
-        <input ref={inputRef} type="search" placeholder="Search" aria-label="Search notes" value={query} maxLength={200} autoComplete="off"
+        <input ref={inputRef} type="search" placeholder="Search your notes" aria-label="Search notes" value={query} maxLength={200} autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); clear(); } }} />
+        {!query && !active.length && !focused && <kbd className="search-hint" aria-hidden="true">{MAC ? '⌘ K' : 'Ctrl K'}</kbd>}
         {(query || active.length > 0 || mobileOpen) && (
           <button type="button" className="icon-btn small" aria-label="Clear search" onClick={clear}><Icon name="close" size={18} /></button>
         )}
