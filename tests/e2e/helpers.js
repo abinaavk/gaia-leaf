@@ -30,6 +30,7 @@ export async function wipe(request) {
     if (!n.trashed_at) await request.delete(`/api/notes/${n.id}`, {headers: H});
     await request.delete(`/api/notes/${n.id}?permanent=1`, {headers: H});
   }
+  await request.put('/api/settings', {headers: H, data: {theme: 'system', density: 'comfortable', move_completed: true}});
   const labels = await (await request.get('/api/labels')).json();
   for (const l of labels.labels || labels) await request.delete(`/api/labels/${l.id}`, {headers: H});
 }
@@ -46,14 +47,20 @@ export async function seed(request, notes) {
 
 export async function open(page, hash = '') {
   await page.goto('/' + hash);
-  await page.waitForSelector('.take-note, .empty, .card');
+  await page.waitForSelector('.note, .empty');
 }
+
+/** The visible "new note" button: in the list header on computers, the floating button on phones. */
+export const newNoteButton = (page) => page.locator('.new, .fab-main').locator('visible=true').first();
+export const newListButton = (page) => page.locator('.new-list, .fab-small').locator('visible=true').first();
+export const editor = (page, name = /Edit note|New note/) => page.getByRole('region', {name});
 
 export async function createText(page, title, body) {
-  await page.getByRole('button', {name: 'Take a note...'}).click();
+  await newNoteButton(page).click();
   if (title) await page.getByLabel('Title').fill(title);
   await page.getByLabel('Note', {exact: true}).fill(body);
-  await page.getByRole('button', {name: 'Close', exact: true}).click();
+  await page.getByLabel('Note', {exact: true}).press('Escape');
+  await expect(editor(page)).toHaveCount(0);
 }
 
-export const card = (page, text) => page.locator('.card', {hasText: text});
+export const card = (page, text) => page.locator('.note[data-id]', {hasText: text});

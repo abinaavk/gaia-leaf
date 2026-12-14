@@ -88,10 +88,11 @@ function LabelRow({label}) {
 }
 
 const SHORTCUTS = [
-  ['c', 'New note'], ['l', 'New list'], ['/ or Ctrl+K', 'Search'], ['Esc', 'Close and save'], ['Ctrl+Enter', 'Save and close'],
+  ['c', 'New note'], ['l', 'New list'], ['/ or Ctrl+K', 'Search'],
+  ['j / k', 'Next / previous note (opens it beside the list)'], ['Enter', 'Open the focused note and start writing'],
+  ['Esc', 'Close the note (it is already saved)'], ['Ctrl+Enter', 'Close the note'],
+  ['e', 'Archive focused note'], ['#', 'Delete focused note'], ['p', 'Pin focused note'], ['Alt + arrows', 'Move focused note up or down'],
   ['g then n', 'Go to Notes'], ['g then r', 'Go to Reminders'], ['g then a', 'Go to Archive'], ['g then t', 'Go to Trash'],
-  ['Ctrl+\\', 'Show or hide the sidebar'], ['j / k', 'Next / previous note'], ['Enter', 'Open focused note'],
-  ['e', 'Archive focused note'], ['#', 'Delete focused note'], ['p', 'Pin focused note'], ['Alt + arrows', 'Move focused note'],
   ['Ctrl+Z', 'Undo in a note'], ['Ctrl+Shift+Z', 'Redo in a note'], ['?', 'This help'],
 ];
 export function ShortcutsDialog({onClose}) {

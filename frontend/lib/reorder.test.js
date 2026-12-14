@@ -1,6 +1,5 @@
 import {describe, expect, it} from 'vitest';
 import {dropTarget, moveId, neighbours} from './reorder.js';
-import {columnCount, distribute, estimateHeight} from './masonry.js';
 
 describe('reorder', () => {
   it('moves ids before and after', () => {
@@ -19,22 +18,5 @@ describe('reorder', () => {
     expect(neighbours(['a', 'b', 'c'], 'a')).toEqual({before_id: 'b'});
     expect(neighbours(['a', 'b', 'c'], 'c')).toEqual({after_id: 'b'});
     expect(neighbours(['a'], 'a')).toBeNull();
-  });
-});
-
-describe('masonry', () => {
-  it('chooses columns by width', () => {
-    expect([250, 400, 700, 1000, 1200, 1500, 2000].map((w) => columnCount(w))).toEqual([1, 2, 2, 3, 4, 5, 6]);
-    expect(columnCount(2000, 'list')).toBe(1);
-  });
-  it('balances columns and preserves order', () => {
-    const cols = distribute(['a', 'b', 'c', 'd'], 2, (x) => (x === 'a' ? 10 : 1));
-    expect(cols).toEqual([['a'], ['b', 'c', 'd']]);
-    expect(distribute([], 3)).toEqual([[], [], []]);
-  });
-  it('estimates taller cards for more content', () => {
-    const base = {title: 't', body: 'x', type: 'text', items: [], images: [], labels: []};
-    expect(estimateHeight({...base, body: 'x'.repeat(400)})).toBeGreaterThan(estimateHeight(base));
-    expect(estimateHeight({...base, images: [1]})).toBeGreaterThan(estimateHeight(base));
   });
 });

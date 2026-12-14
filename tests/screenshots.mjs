@@ -42,8 +42,9 @@ for (const [title, label] of [['Weekend groceries', home], ['Roadmap', work], ['
   await seedCtx.request.patch(`${BASE}/api/notes/${n.id}`, {headers: H, data: {label_ids: [label.id]}});
 }
 const state = await seedCtx.storageState();
-mkdirSync('screenshots', {recursive: true});
 
+const OUT = process.env.SHOTS_DIR || 'screenshots';
+mkdirSync(OUT, {recursive: true});
 const shots = [
   ['desktop', {viewport: {width: 1360, height: 860}}],
   ['phone', {...devices['Pixel 7']}],
@@ -53,12 +54,23 @@ for (const [name, opts] of shots) {
     const ctx = await browser.newContext({...opts, storageState: state, colorScheme: scheme, serviceWorkers: 'block'});
     const page = await ctx.newPage();
     await page.goto(BASE);
-    await page.waitForSelector('.card');
+    await page.waitForSelector('.note');
     await page.waitForTimeout(400);
-    await page.screenshot({path: `screenshots/${name}-${scheme}.png`});
+    if (name === 'desktop') {
+      // Computers: the list with a note open beside it.
+      await page.locator('.note', {hasText: 'Weekend groceries'}).click();
+      await page.waitForTimeout(300);
+      await page.screenshot({path: `${OUT}/${name}-${scheme}.png`});
+    } else {
+      // Phones: the list, then a note opened full screen.
+      await page.screenshot({path: `${OUT}/${name}-${scheme}.png`});
+      await page.locator('.note', {hasText: 'Trip ideas'}).click();
+      await page.waitForTimeout(300);
+      await page.screenshot({path: `${OUT}/${name}-editor-${scheme}.png`});
+    }
     await ctx.close();
   }
 }
 await browser.close();
 stop();
-console.log('Screenshots written to screenshots/');
+console.log(`Screenshots written to ${OUT}/`);

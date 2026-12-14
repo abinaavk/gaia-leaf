@@ -22,32 +22,30 @@ export function Snackbar({toast, onClose}) {
 }
 
 const EMPTY = {
-  notes: ['Notes you add appear here', 'Press “c” or use the bar above to write your first note.'],
-  label: ['No notes with this label yet', 'Add this label to a note from its menu.'],
-  archive: ['Your archived notes appear here', 'Archive notes you want to keep but not see every day.'],
-  trash: ['No notes in Trash', 'Deleted notes stay here for 7 days.'],
-  reminders: ['Notes with upcoming reminders appear here', 'Use the bell on any note to set one.'],
-  search: ['No matching notes', 'Try different words or remove a filter.'],
+  notes: ['No notes yet', 'Write your first one. Press “c” for a note or “l” for a list.'],
+  label: ['Nothing labelled “{label}” yet', 'New notes made here get this label.'],
+  archive: ['Nothing archived', 'Archive notes you want to keep but not see every day. On a phone, swipe a note sideways.'],
+  trash: ['Trash is empty', 'Deleted notes stay here for 7 days.'],
+  reminders: ['No reminders', 'Open a note and use the bell to be reminded about it.'],
+  search: ['No matching notes', 'Try other words or remove a filter.'],
 };
-export function EmptyState({kind}) {
-  const [title, text] = EMPTY[kind] || EMPTY.notes;
+export function EmptyState({kind, label, onNew}) {
+  const [title, text] = (EMPTY[kind] || EMPTY.notes).map((t) => t.replace('{label}', label || ''));
   return (
     <div className="empty">
-      <Illustration kind={kind === 'search' ? 'search' : kind === 'label' ? 'notes' : kind} />
       <h2>{title}</h2>
       <p>{text}</p>
+      {(kind === 'notes' || kind === 'label') && onNew && (
+        <button type="button" className="btn primary" onClick={() => onNew('text')}><Icon name="plus" size={18} />New note</button>
+      )}
     </div>
   );
 }
 
 export function Skeletons() {
   return (
-    <div className="masonry skeleton" aria-busy="true" aria-label="Loading notes">
-      {[0, 1, 2].map((c) => (
-        <div className="column" key={c}>
-          {[0, 1].map((r) => <div className="card skel" key={r}><div className="bar w60" /><div className="bar" /><div className="bar w80" />{(c + r) % 2 === 0 && <div className="bar" />}</div>)}
-        </div>
-      ))}
+    <div className="notes skeleton" aria-busy="true" aria-label="Loading notes">
+      {[0, 1, 2, 3].map((n) => <div className="note skel" key={n}><div className="sk w60" /><div className="sk" /><div className="sk w40" /></div>)}
     </div>
   );
 }

@@ -25,7 +25,7 @@ def test_auth_headers_rate_limit(guest):
         assert guest.post('/api/login',json={'password':'bad'},headers=HEAD).status_code==401
     assert guest.post('/api/login',json={'password':'test-only-password-123'},headers=HEAD).status_code==429
     response=guest.get('/api/health')
-    assert response.json=={'ok':True,'version':'1.1.0'}
+    assert response.json=={'ok':True,'version':'1.3.0'}
     assert "frame-ancestors 'none'" in response.headers['Content-Security-Policy']
     assert 'Access-Control-Allow-Origin' not in response.headers
     assert response.headers['X-Content-Type-Options']=='nosniff'

@@ -43,3 +43,20 @@ export function groupReminders(notes) {
   const sorted = [...notes].sort((a, b) => a.reminder_at.localeCompare(b.reminder_at));
   return {upcoming: sorted.filter((n) => !n.reminder_done), done: sorted.filter((n) => n.reminder_done)};
 }
+
+/** Short relative time for the note list: "just now", "5 min ago", "3 h ago", "Yesterday", "4 d ago", then a date. */
+export function ago(iso, now = new Date()) {
+  const d = new Date(iso);
+  const mins = Math.round((now - d) / 6e4);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 60 * 24 && d.toDateString() === now.toDateString()) return `${Math.round(mins / 60)} h ago`;
+  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  if (mins < 60 * 24 * 7) return `${Math.max(2, Math.round(mins / 1440))} d ago`;
+  const opts = d.getFullYear() === now.getFullYear() ? {month: 'short', day: 'numeric'} : {month: 'short', day: 'numeric', year: 'numeric'};
+  return d.toLocaleDateString([], opts);
+}
+
+/** Words in a piece of text (for the editor footer). */
+export const wordCount = (text) => (text.trim() ? text.trim().split(/\s+/).length : 0);

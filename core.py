@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from flask import current_app, g
 
-VERSION = '1.1.0'
+VERSION = '1.3.0'
 COLORS = ('default','red','orange','yellow','green','teal','blue','darkblue','purple','pink','brown','grey')
 WRITE_LOCK = threading.RLock()
 

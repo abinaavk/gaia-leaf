@@ -60,25 +60,13 @@ export function trackKeyboard() {
 
 /** True on phones and tablets without a mouse. */
 export const coarsePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
-export const narrowScreen = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 899px)').matches;
+export const narrowScreen = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 759px)').matches;
 
 // ---- Layout -------------------------------------------------------------------------------------
-/** How navigation is shown at a window width (styles.css uses the same breakpoints). Pure, for tests.
- *  'drawer': phones, a slide-out menu. 'rail': tablets, a narrow rail that the menu button widens over the notes.
- *  'sidebar': computers, a sidebar beside the notes that the menu button collapses to a rail. */
-export function navMode(width) {
-  if (width >= 900) return 'sidebar';
-  if (width >= 600) return 'rail';
-  return 'drawer';
-}
-
-/** Whether the computer sidebar shows as a rail: the saved choice, otherwise only when the window is too narrow
- *  for a full sidebar and a comfortable board of notes. Pure, for tests. */
-export function railCollapsed(saved, width) {
-  if (saved === 'collapsed') return true;
-  if (saved === 'expanded') return false;
-  return width < 1200;
-}
+/** Width at which the list and the editor sit side by side (styles.css uses the same breakpoint). */
+export const SPLIT_WIDTH = 760;
+/** 'split': list and editor side by side. 'single': phones, the editor replaces the list. Pure, for tests. */
+export const paneMode = (width) => (width >= SPLIT_WIDTH ? 'split' : 'single');
 
 // ---- Swipe -------------------------------------------------------------------------------------
 /** Decides what a horizontal gesture means. Pure, for tests. */

@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.0 — 2026-12-14
+
+A new design: the warm-paper "Inkwell" look, built as a two-pane notes tool.
+
+- List and editor side by side on computers and tablets; on phones the list fills the screen and a note opens full screen, with Back returning to the list where you left it.
+- The editor is a page, not a pop-up: large serif title, labels and reminder as chips under it, a word count (or "3 of 7 done" for lists) and the save state always in view. On phones its tools sit at the bottom, above the keyboard.
+- New notes are saved as soon as you start typing, so nothing is lost if the tab closes. Empty notes are still dropped. A new note can start from a photo.
+- The list shows a title (or the first line), a short preview, up to three open checklist items you can tick in place, labels, reminder and "5 min ago". Pinned notes keep a dot. Hover actions on computers: pin, archive, delete.
+- Views (Notes, Reminders, Archive, Trash) as tabs with a count of due reminders; labels as chips; search looks inside the label you are on.
+- New settings on this device: your own order or last edited; Previews or Compact list; Serif or Sans writing font.
+- More in the note menu: Copy text, Make a copy. `p`, `e` and `#` work on the open note as well as the focused row; `j` / `k` open notes beside the list as you move.
+- Fonts (Fraunces, Inter) ship with the app and are cached for offline use; still no external requests.
+- Fixed: search highlighting marked the text after a match instead of the match itself when the match started the text.
+
 ## v1.2.0 — 2026-12-11
 
 A new look for phones and computers.
