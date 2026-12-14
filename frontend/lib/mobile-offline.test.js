@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {fitWithin, plan} from './images.js';
-import {navMode, railCollapsed, swipeOutcome} from './mobile.js';
+import {paneMode, swipeOutcome} from './mobile.js';
 import {applyChanges, isLocal, localNote, viewKey} from './offline.js';
 
 describe('image preparation', () => {
@@ -63,19 +63,11 @@ describe('offline copy', () => {
   });
 });
 
-describe('navigation by screen size', () => {
-  it('uses a drawer on phones, a rail on tablets and a sidebar on computers', () => {
-    expect(navMode(390)).toBe('drawer');
-    expect(navMode(599)).toBe('drawer');
-    expect(navMode(600)).toBe('rail');
-    expect(navMode(899)).toBe('rail');
-    expect(navMode(900)).toBe('sidebar');
-    expect(navMode(1920)).toBe('sidebar');
-  });
-  it('keeps the saved sidebar choice and otherwise collapses below 1200 px', () => {
-    expect(railCollapsed('collapsed', 1600)).toBe(true);
-    expect(railCollapsed('expanded', 1000)).toBe(false);
-    expect(railCollapsed(null, 1000)).toBe(true);
-    expect(railCollapsed(null, 1280)).toBe(false);
+describe('layout by screen size', () => {
+  it('stacks list and editor on phones and puts them side by side from 760 px', () => {
+    expect(paneMode(360)).toBe('single');
+    expect(paneMode(759)).toBe('single');
+    expect(paneMode(760)).toBe('split');
+    expect(paneMode(1920)).toBe('split');
   });
 });

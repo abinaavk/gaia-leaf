@@ -20,5 +20,6 @@ export function highlightText(text, query) {
   if (!words.length || !text) return [{text, mark: false}];
   const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const re = new RegExp(`(${escaped.join('|')})`, 'giu');
-  return text.split(re).filter((s) => s !== '').map((s, i) => ({text: s, mark: i % 2 === 1}));
+  // Split with a capture group puts matches at odd indexes; drop empty pieces only after marking them.
+  return text.split(re).map((s, i) => ({text: s, mark: i % 2 === 1})).filter((s) => s.text !== '');
 }

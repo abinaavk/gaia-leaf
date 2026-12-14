@@ -3,19 +3,18 @@ import {api, ApiError, setUnauthorizedHandler} from './api.js';
 import {AppContext} from './context.js';
 import {Banner, EmptyState, OfflineScreen, Skeletons, Snackbar} from './components/Extras.jsx';
 import {ConfirmDialog, LabelsDialog, Lightbox, ShortcutsDialog} from './components/Dialogs.jsx';
+import {Editor, EditorEmpty} from './components/Editor.jsx';
+import {ListPane} from './components/ListPane.jsx';
 import {Login} from './components/Login.jsx';
-import {NoteModal} from './components/NoteModal.jsx';
-import {NotesGrid} from './components/NotesGrid.jsx';
-import {Sidebar} from './components/Sidebar.jsx';
-import {TakeNote} from './components/TakeNote.jsx';
-import {TopBar} from './components/TopBar.jsx';
+import {NoteList} from './components/NoteList.jsx';
 import {Icon} from './icons.jsx';
+import {sortNotes as sortBy} from './lib/list.js';
 import {groupReminders, isOverdue} from './lib/time.js';
 import {
   addToOutbox, applyChanges, clearDevice, isLocal, localNote, queueEdit, readCache, readEdits, readOutbox, removeEdit, removeFromOutbox,
   viewKey, writeCache,
 } from './lib/offline.js';
-import {narrowScreen, navMode, railCollapsed, trackKeyboard, useBackClose} from './lib/mobile.js';
+import {narrowScreen, paneMode, trackKeyboard, useBackClose} from './lib/mobile.js';
 
 const DEFAULT_SETTINGS = {theme: 'system', view: 'grid', density: 'comfortable', move_completed: true};
 let toastId = 0;
@@ -24,7 +23,13 @@ const parseRoute = () => {
   const [name, id] = (location.hash.replace(/^#\/?/, '') || 'notes').split('/');
   return ['notes', 'reminders', 'archive', 'trash', 'label'].includes(name) ? {name, id: id || ''} : {name: 'notes', id: ''};
 };
-const sortNotes = (list) => [...list].sort((a, b) => (b.pinned - a.pinned) || (a.position - b.position) || a.id.localeCompare(b.id));
+const sortNotes = (list) => sortBy(list);
+// Per-device preferences (not synced): list order and the writing font.
+const PREFS_KEY = 'gleaf-prefs';
+const readPrefs = () => {
+  try { return {order: 'custom', font: 'serif', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')}; } catch { return {order: 'custom', font: 'serif'}; }
+};
+let editorKeys = 0;
 const toServerItems = (items) => items.map(({text, checked, indent}) => ({text, checked: !!checked, indent: indent ? 1 : 0}));
 const messageOf = (e) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
@@ -39,15 +44,13 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [reminders, setReminders] = useState([]);
-  const [editingId, setEditingId] = useState(null);
+  const [editor, setEditor] = useState(null); // {key, id, fresh, focus}: the note open in the editor pane
+  const [openNote, setOpenNote] = useState(null); // latest copy of that note, kept even if it leaves the list
+  const [prefs, setPrefsState] = useState(readPrefs);
   const [lightbox, setLightbox] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [toastState, setToast] = useState(null);
-  const [navOpen, setNavOpen] = useState(false);
-  // Computers: the sidebar can collapse to a rail; the choice is kept on this device.
-  const [collapsed, setCollapsed] = useState(() => railCollapsed(localStorage.getItem('gleaf-sidebar'), window.innerWidth));
-  const [mode, setMode] = useState(() => navMode(window.innerWidth));
-  const [openRequest, setOpenRequest] = useState(null);
+  const [mode, setMode] = useState(() => paneMode(window.innerWidth));
   const [online, setOnline] = useState(navigator.onLine);
   const [dismissed, setDismissed] = useState(() => new Set());
   const [tick, setTick] = useState(0);
@@ -60,6 +63,9 @@ export default function App() {
   const searchInput = useRef(null);
   const notesRef = useRef(notes);
   const labelsRef = useRef([]);
+  const remindersRef = useRef([]);
+  const editorRef = useRef(null);
+  const openNoteRef = useRef(null);
   const pending = useRef(new Map());
   const queues = useRef(new Map());
   const loadId = useRef(0);
@@ -67,9 +73,11 @@ export default function App() {
   const gPressed = useRef(0);
   notesRef.current = notes;
   labelsRef.current = labels;
+  remindersRef.current = reminders;
+  editorRef.current = editor;
+  openNoteRef.current = openNote;
 
-  const searching = !!(query.trim() || filters.type || filters.color || filters.label);
-  const rkey = `${route.name}/${route.id}`;
+  const searching = !!(query.trim() || filters.type || filters.color);
 
   // ---- helpers -----------------------------------------------------------------------------
   const toast = useCallback((message, undo) => setToast({id: ++toastId, message, undo}), []);
@@ -77,32 +85,24 @@ export default function App() {
   const fail = useCallback((e) => toast(messageOf(e)), [toast]);
 
   useEffect(() => trackKeyboard(), []);
-  // Scroll state for the styles: the top bar lifts once the page scrolls, and on phones the note bar at the bottom
-  // slides away while scrolling down and returns on the way up. Set on <html> so nothing re-renders.
   useEffect(() => {
-    const root = document.documentElement;
-    let last = window.scrollY;
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const y = window.scrollY;
-        root.classList.toggle('scrolled', y > 4);
-        if (Math.abs(y - last) > 8) { root.classList.toggle('scroll-down', y > last && y > 120); last = y; }
-      });
-    };
-    window.addEventListener('scroll', onScroll, {passive: true});
-    return () => { window.removeEventListener('scroll', onScroll); root.classList.remove('scrolled', 'scroll-down'); };
-  }, []);
-  useEffect(() => {
-    const onResize = () => setMode(navMode(window.innerWidth));
+    const onResize = () => setMode(paneMode(window.innerWidth));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  useEffect(() => { if (mode === 'sidebar') setNavOpen(false); }, [mode]);
-  const toggleNav = useCallback(() => {
-    if (navMode(window.innerWidth) !== 'sidebar') { setNavOpen((o) => !o); return; }
-    setCollapsed((c) => { localStorage.setItem('gleaf-sidebar', c ? 'expanded' : 'collapsed'); return !c; });
+  const setPrefs = useCallback((change) => setPrefsState((p) => {
+    const next = {...p, ...change};
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  }), []);
+  useEffect(() => { document.documentElement.dataset.font = prefs.font; }, [prefs.font]);
+  const pendingNew = useRef(null); // a new note asked for while the view changes (opened once it has)
+  const closeEditor = useCallback(() => {
+    const id = editorRef.current?.id;
+    setEditor(null);
+    setOpenNote(null);
+    // Computers: keep your place in the list.
+    if (id && paneMode(window.innerWidth) === 'split') setTimeout(() => document.querySelector(`.note[data-id="${id}"]`)?.focus({preventScroll: true}), 0);
   }, []);
   useEffect(() => {
     // Signed out elsewhere or the password changed: forget the device copy (unsynced work is kept).
@@ -111,7 +111,13 @@ export default function App() {
     const off = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
-    const onHash = () => { setRoute(parseRoute()); setNavOpen(false); setEditingId(null); };
+    const onHash = () => {
+      setRoute(parseRoute());
+      setOpenNote(null);
+      const fresh = pendingNew.current;
+      pendingNew.current = null;
+      setEditor(fresh ? {key: ++editorKeys, id: null, fresh} : null);
+    };
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('hashchange', onHash); };
   }, []);
@@ -122,7 +128,7 @@ export default function App() {
     const apply = () => {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111412' : '#f6f8f5');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1a1714' : '#f7f1e6');
     };
     apply();
     localStorage.setItem('gleaf-theme', settings.theme);
@@ -133,7 +139,7 @@ export default function App() {
 
   // ---- loading ------------------------------------------------------------------------------
   const params = useMemo(() => {
-    if (searching) return {q: query.trim(), all: true, type: filters.type, color: filters.color, label: filters.label};
+    if (searching) return {q: query.trim(), all: true, type: filters.type, color: filters.color, label: route.name === 'label' ? route.id : undefined};
     if (route.name === 'archive') return {view: 'archive'};
     if (route.name === 'trash') return {view: 'trash'};
     if (route.name === 'reminders') return {view: 'reminders'};
@@ -216,14 +222,21 @@ export default function App() {
     }
   }, [searching, route.name, route.id]);
 
-  const upsert = useCallback((note) => setNotes((list) => {
-    const merged = list.some((n) => n.id === note.id)
-      ? list.map((n) => (n.id === note.id ? {...n, ...note} : n))
-      : [...list, note];
-    return sortNotes(merged.filter(belongs));
-  }), [belongs]);
-  const drop = useCallback((id) => setNotes((list) => list.filter((n) => n.id !== id)), []);
-  const find = (id) => notesRef.current.find((n) => n.id === id);
+  const upsert = useCallback((note) => {
+    setNotes((list) => {
+      const merged = list.some((n) => n.id === note.id)
+        ? list.map((n) => (n.id === note.id ? {...n, ...note} : n))
+        : [...list, note];
+      return sortNotes(merged.filter(belongs));
+    });
+    if (editorRef.current?.id === note.id) setOpenNote((n) => (n ? {...n, ...note} : note));
+  }, [belongs]);
+  const drop = useCallback((id) => {
+    setNotes((list) => list.filter((n) => n.id !== id));
+    if (editorRef.current?.id === id) { setEditor(null); setOpenNote(null); }
+  }, []);
+  const find = (id) => notesRef.current.find((n) => n.id === id) || (openNoteRef.current?.id === id ? openNoteRef.current : null)
+    || remindersRef.current.find((n) => n.id === id);
 
   const offlineNotice = useCallback(() => {
     if (Date.now() - offlineToast.current < 60000) return;
@@ -272,6 +285,13 @@ export default function App() {
   }, [upsert, loadReminders, fail, keepOffline]);
 
   const noteSaved = useCallback((saved) => { upsert(saved); loadReminders(); }, [upsert, loadReminders]);
+  /** The editor created its new note on the server: list it and keep the editor on it. */
+  const noteCreated = useCallback((saved, key) => {
+    setEditor((e) => (e && e.key === key ? {...e, id: saved.id} : e));
+    editorRef.current = editorRef.current?.key === key ? {...editorRef.current, id: saved.id} : editorRef.current;
+    upsert(saved);
+    loadReminders();
+  }, [upsert, loadReminders]);
   const refreshNote = useCallback(async (id) => { try { upsert(await api.getNote(id)); } catch { /* ignore */ } }, [upsert]);
 
   const togglePin = (id) => patch(id, {pinned: !find(id)?.pinned});
@@ -523,8 +543,9 @@ export default function App() {
   // Notes written offline show in their view until the server has them.
   const shown = useMemo(() => {
     const local = searching ? [] : outbox.filter(belongs);
-    return local.length ? sortNotes([...local, ...notes]) : notes;
-  }, [notes, outbox, belongs, searching]);
+    const all = local.length ? [...local, ...notes] : notes;
+    return prefs.order === 'edited' && !searching ? sortBy(all, 'edited') : local.length ? sortNotes(all) : notes;
+  }, [notes, outbox, belongs, searching, prefs.order]);
 
   const sections = useMemo(() => {
     const notes = shown;
@@ -541,18 +562,36 @@ export default function App() {
     return [{key: 'all', notes}];
   }, [shown, searching, route.name]);
 
-  const focusedCard = () => document.activeElement?.closest?.('.card[data-id]');
+  const focusedCard = () => document.activeElement?.closest?.('.note[data-id]');
+  const openById = useCallback((id, {focus = false} = {}) => {
+    const note = find(id);
+    if (!note) return;
+    setEditor((e) => (e?.id === id ? {...e, focus} : {key: ++editorKeys, id, focus}));
+    setOpenNote(note);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** j / k: move through the list. On wide screens the note opens beside the list as you go. */
   const moveFocus = (dir) => {
     const ids = sections.flatMap((s) => s.notes.map((n) => n.id));
     if (!ids.length) return;
-    const current = focusedCard()?.dataset.id;
+    const current = focusedCard()?.dataset.id || editor?.id;
     const at = ids.indexOf(current);
     const next = ids[at < 0 ? (dir > 0 ? 0 : ids.length - 1) : Math.min(ids.length - 1, Math.max(0, at + dir))];
-    document.querySelector(`.card[data-id="${next}"]`)?.focus();
+    const el = document.querySelector(`.note[data-id="${next}"]`);
+    el?.focus();
+    el?.scrollIntoView({block: 'nearest'});
+    if (mode === 'split' && !shown.find((n) => n.id === next)?.local && route.name !== 'trash') openById(next);
   };
   const startNew = (type) => {
-    if (!['notes', 'label'].includes(route.name) || searching) { setQuery(''); setFilters({}); location.hash = '#/'; }
-    setOpenRequest({type, n: Date.now()});
+    const keepView = ['notes', 'label'].includes(route.name) && !searching;
+    const label = route.name === 'label' && keepView ? labels.find((l) => l.id === route.id) : null;
+    if (!keepView) { setQuery(''); setFilters({}); }
+    if (!keepView && !['', '#', '#/'].includes(location.hash)) {
+      pendingNew.current = {type, label: null}; // opened by the hashchange handler
+      location.hash = '#/';
+      return;
+    }
+    setOpenNote(null);
+    setEditor({key: ++editorKeys, id: null, fresh: {type, label}});
   };
 
   useEffect(() => {
@@ -561,10 +600,11 @@ export default function App() {
       const t = e.target;
       const typing = t.closest?.('input, textarea, select, [contenteditable="true"]');
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchInput.current?.focus(); return; }
-      if ((e.ctrlKey || e.metaKey) && e.key === '\\' && !typing) { e.preventDefault(); toggleNav(); return; }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (editingId || dialog || lightbox || document.querySelector('[data-popover]')) return;
-      const card = focusedCard();
+      if (dialog || lightbox || document.querySelector('[data-popover]')) return;
+      if (mode === 'single' && editor) return;
+      // e / # / p act on the focused row, or on the note open beside the list.
+      const card = focusedCard() || (mode === 'split' && editor?.id ? {dataset: {id: editor.id}} : null);
       if (card && isLocal(card.dataset.id) && ['e', '#', 'p'].includes(e.key)) return;
       if (gPressed.current && Date.now() - gPressed.current < 1200) {
         gPressed.current = 0;
@@ -581,6 +621,7 @@ export default function App() {
         case 'e': if (card && route.name !== 'trash') setArchived(card.dataset.id, !find(card.dataset.id)?.archived); break;
         case '#': if (card && route.name !== 'trash') trash(card.dataset.id); break;
         case 'p': if (card && route.name !== 'trash') togglePin(card.dataset.id); break;
+        case 'Escape': if (editor) { e.preventDefault(); closeEditor(); } break;
         case '?': setDialog({kind: 'shortcuts'}); break;
         default:
       }
@@ -591,79 +632,79 @@ export default function App() {
 
   // ---- context ------------------------------------------------------------------------------
   const ctx = {
-    settings, labels, createLabel: createLabelSafe, renameLabel, deleteLabel, toast, patch, setArchived, trash, restore, deleteForever, togglePin,
-    toggleItem, uploadImages, createNote, noteSaved, refreshNote, setReminder, setLabels: setNoteLabels, reorderNotes, saveSettings, signOut, importFile,
+    settings, prefs, setPrefs, labels, createLabel: createLabelSafe, renameLabel, deleteLabel, toast, patch, setArchived, trash, restore, deleteForever, togglePin,
+    toggleItem, uploadImages, createNote, noteSaved, noteCreated, refreshNote, setReminder, setLabels: setNoteLabels, reorderNotes, saveSettings, signOut, importFile,
     labelsFor: (ids) => labelsRef.current.filter((l) => ids.includes(l.id)),
     askNotifications, refresh: () => { loadNotes(true); loadReminders(); },
-    openNote: setEditingId, openLightbox: (ids, current) => setLightbox({ids, current}),
+    openNote: openById, openLightbox: (ids, current) => setLightbox({ids, current}),
     goLabel: (id) => { setQuery(''); setFilters({}); location.hash = `#/label/${id}`; },
     editLabels: () => setDialog({kind: 'labels'}), showShortcuts: () => setDialog({kind: 'shortcuts'}),
     suppressClick: () => { dragged.current = true; setTimeout(() => { dragged.current = false; }, 0); },
     consumeDrag: () => dragged.current,
-    navOpen, toggleNav,
-    navExpanded: mode === 'sidebar' ? !collapsed : navOpen,
     keepOffline, sync,
   };
 
-  // Back closes the slide-out menu on phones instead of leaving the app.
-  useBackClose(navOpen && narrowScreen(), () => setNavOpen(false));
+  // Phones: Back closes the open note instead of leaving the app. (The editor saves as it closes.)
+  useBackClose(!!editor && mode === 'single' && narrowScreen(), closeEditor);
 
   if (auth === 'loading') return <div className="boot" aria-busy="true" />;
   if (auth === 'offline') return <OfflineScreen onRetry={() => { setAuth('loading'); boot(); }} />;
   if (auth === 'out') return <Login onSignedIn={() => { setLoaded(false); boot(); }} />;
 
-  const editing = editingId ? notes.find((n) => n.id === editingId) || reminders.find((n) => n.id === editingId) : null;
   const kind = searching ? 'search' : route.name;
   const labelRoute = route.name === 'label' ? labels.find((l) => l.id === route.id) : null;
-  const showTake = !searching && (route.name === 'notes' || route.name === 'label');
   const dueNow = overdue.slice(0, 3);
-  const pageTitle = searching ? '' : labelRoute ? labelRoute.name : {reminders: 'Reminders', archive: 'Archive', trash: 'Trash'}[route.name] || '';
+  const dueCount = reminders.filter((n) => isOverdue(n)).length;
+  const selectedId = editor?.id || null;
+  const banners = (
+    <>
+      {(!online || fromDevice) && (
+        <Banner tone="warn"><Icon name="offline" size={18} />
+          <span>{fromDevice ? 'Showing the copy saved on this device.' : "You're offline."} Edits are kept here and sync when you reconnect.</span>
+        </Banner>
+      )}
+      {online && !fromDevice && (outbox.length > 0 || queuedEdits > 0) && (
+        <Banner tone="info" actions={<button type="button" className="btn text" onClick={sync}>Sync now</button>}>
+          <Icon name="refresh" size={18} /><span>{outbox.length + queuedEdits === 1 ? '1 change is' : `${outbox.length + queuedEdits} changes are`} waiting to sync.</span>
+        </Banner>
+      )}
+      {dueNow.length > 0 && (
+        <Banner tone="reminder" actions={<button type="button" className="btn text" onClick={() => setDismissed((d) => new Set([...d, ...overdue.map((n) => n.id + n.reminder_at)]))}>Dismiss</button>}>
+          <Icon name="bell" size={18} />
+          <span><strong>{overdue.length === 1 ? '1 reminder is due' : `${overdue.length} reminders are due`}:</strong>{' '}
+            {dueNow.map((n, i) => (
+              <span key={n.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openById(n.id, {focus: false})}>{n.title || n.body.slice(0, 30) || 'Untitled note'}</button>
+                {' '}<button type="button" className="link quiet" onClick={() => patch(n.id, {reminder_done: true})}>(done)</button></span>
+            ))}
+          </span>
+        </Banner>
+      )}
+      {route.name === 'trash' && !searching && (
+        <Banner tone="info" actions={notes.length > 0 && <button type="button" className="btn text danger" onClick={emptyTrash}>Empty trash</button>}>
+          <Icon name="trash" size={18} /><span>Notes in Trash are deleted after 7 days.</span>
+        </Banner>
+      )}
+    </>
+  );
 
   return (
     <AppContext.Provider value={ctx}>
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus(); }}>Skip to notes</a>
-      <div className={`app${navOpen ? ' nav-open' : ''}`}>
-        <TopBar query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} inputRef={searchInput} loading={loading && loaded} />
-        <div className="layout">
-          <div className={`rail${collapsed ? ' collapsed' : ''}${navOpen ? ' open' : ''}`}>
-            <Sidebar route={route} labels={labels} open={navOpen} onNavigate={() => setNavOpen(false)} />
-          </div>
-          <main id="main" tabIndex={-1}>
-            <div className="content">
-              {pageTitle && <h1 className="page-title">{pageTitle}</h1>}
-              {(!online || fromDevice) && (
-                <Banner tone="warn"><Icon name="offline" size={20} />
-                  {fromDevice ? ' Showing the copy saved on this device.' : " You're offline."} New notes and edits are kept on this device and sync when you reconnect.
-                </Banner>
-              )}
-              {online && !fromDevice && (outbox.length > 0 || queuedEdits > 0) && (
-                <Banner tone="info" actions={<button type="button" className="btn text" onClick={sync}>Sync now</button>}>
-                  <Icon name="refresh" size={20} /> {outbox.length + queuedEdits === 1 ? '1 change is' : `${outbox.length + queuedEdits} changes are`} waiting to sync.
-                </Banner>
-              )}
-              {dueNow.length > 0 && (
-                <Banner tone="reminder" actions={<button type="button" className="btn text" onClick={() => setDismissed((d) => new Set([...d, ...overdue.map((n) => n.id + n.reminder_at)]))}>Dismiss</button>}>
-                  <Icon name="bell" size={20} /> <strong>{overdue.length === 1 ? '1 reminder is due' : `${overdue.length} reminders are due`}:</strong>{' '}
-                  {dueNow.map((n, i) => (
-                    <span key={n.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => setEditingId(n.id)}>{n.title || n.body.slice(0, 30) || 'Untitled note'}</button>
-                      {' '}<button type="button" className="link" onClick={() => patch(n.id, {reminder_done: true})}>(mark done)</button></span>
-                  ))}
-                </Banner>
-              )}
-              {route.name === 'trash' && !searching && (
-                <Banner tone="info" actions={notes.length > 0 && <button type="button" className="btn text" onClick={emptyTrash}>Empty trash</button>}>
-                  <Icon name="trash" size={20} /> Notes in Trash are deleted after 7 days.
-                </Banner>
-              )}
-              {showTake && <TakeNote key={rkey} defaultLabel={labelRoute} openRequest={openRequest} />}
-              {!loaded ? <Skeletons /> : shown.length === 0 ? (loading ? <Skeletons /> : <EmptyState kind={kind} />) : (
-                <NotesGrid sections={sections} view={route.name} query={query.trim()} reorderable={!searching && ['notes', 'label', 'archive'].includes(route.name)} />
-              )}
-            </div>
-          </main>
-        </div>
+      <div className={`app${editor ? ' editing' : ''}`} data-density={settings.density}>
+        <ListPane route={route} query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} searchRef={searchInput}
+          onNew={startNew} dueCount={dueCount} banners={banners} busy={loading && loaded} hidden={!!editor && mode === 'single'}>
+          {searching && loaded && <p className="results-note">{shown.length === 1 ? '1 note' : `${shown.length} notes`}{labelRoute ? ` in ${labelRoute.name}` : ''}, archived included</p>}
+          {!loaded ? <Skeletons /> : shown.length === 0 ? (loading ? <Skeletons /> : <EmptyState kind={kind} label={labelRoute?.name} onNew={startNew} />) : (
+            <NoteList sections={sections} view={route.name} query={query.trim()} selectedId={selectedId}
+              reorderable={!searching && prefs.order === 'custom' && ['notes', 'label', 'archive'].includes(route.name)} />
+          )}
+        </ListPane>
+        <main className="editor-pane" aria-label="Editor">
+          {editor ? (
+            <Editor key={editor.key} editorKey={editor.key} note={openNote} fresh={editor.fresh} focus={editor.focus} onClose={closeEditor} />
+          ) : <EditorEmpty onNew={startNew} />}
+        </main>
       </div>
-      {editing && <NoteModal key={editing.id} note={editing} onClose={() => setEditingId(null)} />}
       {lightbox && <Lightbox ids={lightbox.ids} current={lightbox.current} onClose={() => setLightbox(null)} onNavigate={(current) => setLightbox({...lightbox, current})} />}
       {dialog?.kind === 'labels' && <LabelsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shortcuts' && <ShortcutsDialog onClose={() => setDialog(null)} />}

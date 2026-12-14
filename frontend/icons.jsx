@@ -39,6 +39,10 @@ const P = {
   repeat: 'M17 3l3 3-3 3M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M7 21l-3-3 3-3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3.5 2',
   copy: 'M8.5 8.5h10v11h-10zM5.5 15.5v-11h10',
+  filter: 'M4 6.5h16M7 12h10M10 17.5h4',
+  back: 'M14.5 5.5 8 12l6.5 6.5',
+  sort: 'M7 4.5v15M3.5 16 7 19.5 10.5 16M17 19.5v-15M13.5 8 17 4.5 20.5 8',
+  duplicate: 'M8.5 8.5h10v11h-10zM5.5 15.5v-11h10M13.5 11.5v5M11 14h5',
 };
 
 export function Icon({name, size = 24, filled = false, className = '', title}) {
@@ -55,7 +59,7 @@ export function Logo({size = 32}) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
       <rect width="48" height="48" rx="14" fill="var(--accent)" />
-      <path d="M35 11C17 10 9 21 17 31c10 8 21-1 18-20Z" fill="#d9f0cf" />
+      <path d="M35 11C17 10 9 21 17 31c10 8 21-1 18-20Z" fill="var(--card)" />
       <path d="M13 36 29 20M22 27l-1-8M25 24l8 1" fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );

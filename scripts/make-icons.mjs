@@ -6,12 +6,12 @@ const leaf = (scale, bg) => `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%">
   ${bg}
   <g transform="translate(24 24) scale(${scale}) translate(-24 -24)">
-    <path d="M35 11C17 10 9 21 17 31c10 8 21-1 18-20Z" fill="#d9f0cf"/>
-    <path d="M13 36 29 20M22 27l-1-8M25 24l8 1" fill="none" stroke="#2e7d4f" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M35 11C17 10 9 21 17 31c10 8 21-1 18-20Z" fill="#fffaf1"/>
+    <path d="M13 36 29 20M22 27l-1-8M25 24l8 1" fill="none" stroke="#c2410c" stroke-width="2.4" stroke-linecap="round"/>
   </g>
 </svg>`;
-const rounded = '<rect width="48" height="48" rx="11" fill="#2e7d4f"/>';
-const full = '<rect width="48" height="48" fill="#2e7d4f"/>';
+const rounded = '<rect width="48" height="48" rx="11" fill="#c2410c"/>';
+const full = '<rect width="48" height="48" fill="#c2410c"/>';
 const jobs = [
   ['public/icons/icon-192.png', 192, leaf(1.15, rounded)],
   ['public/icons/icon-512.png', 512, leaf(1.15, rounded)],

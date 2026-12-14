@@ -1,7 +1,7 @@
 /* Gaia Leaf service worker. Caches ONLY the app shell and static assets.
    API responses and uploaded images (/api/...) are never cached and never touched. */
-const CACHE = 'gaia-leaf-shell-mxj6shd9';
-const ASSETS = ["/","/assets/index-CvDLIwXz.css","/assets/index-DQmvFdNl.js","/icons/icon-192.png","/icons/icon-512.png","/icons/maskable-512.png","/index.html","/leaf.svg","/manifest.webmanifest"];
+const CACHE = 'gaia-leaf-shell-mxngqcbq';
+const ASSETS = ["/","/assets/index-BlQ2bO7q.js","/assets/index-Bxs4-0kE.css","/fonts/OFL.txt","/fonts/fraunces-normal-latin-ext.woff2","/fonts/fraunces-normal-latin.woff2","/fonts/inter-normal-latin-ext.woff2","/fonts/inter-normal-latin.woff2","/icons/icon-192.png","/icons/icon-512.png","/icons/maskable-512.png","/index.html","/leaf.svg","/manifest.webmanifest"];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
