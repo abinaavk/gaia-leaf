@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The installed app's home-screen name (PWA short name) now reads "Gaia Leaf" instead of "Leaf", matching the app's name everywhere else.
+
 ## v1.3.0 — 2026-12-14
 
 A new design: the warm-paper "Inkwell" look, built as a two-pane notes tool.
